@@ -1,0 +1,8 @@
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+publish/
+*.bundle
+footprint-source.zip

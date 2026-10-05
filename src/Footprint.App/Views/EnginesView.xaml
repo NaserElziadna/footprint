@@ -1,0 +1,51 @@
+<UserControl x:Class="Footprint.App.Views.EnginesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel Margin="8">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <Button DockPanel.Dock="Right" Content="Update all databases" VerticalAlignment="Top"
+                    Command="{Binding UpdateAllCommand}" />
+            <StackPanel>
+                <TextBlock Text="Engines" Style="{StaticResource SectionTitle}" />
+                <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap"
+                           Text="Each engine reimplements one tool's checking rules in C#. Engines with a data file download it from the tool's GitHub repository and cache it; tools with sites hardcoded in their source were ported into Footprint." />
+                <TextBlock Text="{Binding Summary}" Margin="0,4,0,0" />
+            </StackPanel>
+        </DockPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding Engines}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,6">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Content="{Binding Info.Title}" Style="{StaticResource LinkButton}" FontWeight="SemiBold" FontSize="15"
+                                                Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding Info.ProjectUrl}" />
+                                        <TextBlock Margin="10,2,0,0" FontSize="11" Style="{StaticResource Muted}">
+                                            <Run Text="{Binding Info.License, Mode=OneWay}" /> <Run Text="·" /> <Run Text="{Binding Kind, Mode=OneWay}" />
+                                        </TextBlock>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Info.Description}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                    <TextBlock Margin="0,4,0,0" FontSize="12" Style="{StaticResource Muted}">
+                                        <Run Text="{Binding Status, Mode=OneWay}" />
+                                        <Run Text="· data:" /> <Run Text="{Binding Updated, Mode=OneWay}" />
+                                    </TextBlock>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0">
+                                    <TextBlock Text="{Binding Sites, StringFormat=N0}" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                    <TextBlock Text="sites" Style="{StaticResource Muted}" HorizontalAlignment="Right" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

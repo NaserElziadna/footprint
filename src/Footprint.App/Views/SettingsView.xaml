@@ -1,0 +1,41 @@
+<UserControl x:Class="Footprint.App.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="8" MaxWidth="640" HorizontalAlignment="Left">
+            <TextBlock Text="Settings" Style="{StaticResource SectionTitle}" />
+
+            <TextBlock Text="Request timeout (seconds)" Margin="0,12,0,4" />
+            <TextBox Text="{Binding TimeoutSeconds}" Width="120" HorizontalAlignment="Left" />
+
+            <TextBlock Text="Parallel requests" Margin="0,12,0,4" />
+            <TextBox Text="{Binding Concurrency, UpdateSourceTrigger=PropertyChanged}" Width="120" HorizontalAlignment="Left" />
+            <TextBlock Text="Higher is faster but more likely to trigger rate limits." Style="{StaticResource Muted}" FontSize="12" />
+
+            <TextBlock Text="Sites per engine (most popular first, 0 = all)" Margin="0,12,0,4" />
+            <TextBox Text="{Binding MaxSitesPerEngine, UpdateSourceTrigger=PropertyChanged}" Width="120" HorizontalAlignment="Left" />
+            <TextBlock Text="Maigret alone has 5,500 sites. A limit keeps searches to a couple of minutes." Style="{StaticResource Muted}" FontSize="12" />
+
+            <TextBlock Text="Proxy" Margin="0,12,0,4" />
+            <TextBox Text="{Binding Proxy, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBlock Text="For example http://127.0.0.1:8080 or socks5://127.0.0.1:9050 (Tor). Leave empty for a direct connection."
+                       Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" />
+
+            <TextBlock Text="Re-download site databases older than (hours)" Margin="0,12,0,4" />
+            <TextBox Text="{Binding DataMaxAgeHours}" Width="120" HorizontalAlignment="Left" />
+
+            <CheckBox Content="Verify hits with a random control username" IsChecked="{Binding VerifyWithControl}" Margin="0,14,0,0" />
+            <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap"
+                       Text="When a site reports an account, Footprint asks it about a random name too. If that also &quot;exists&quot;, the hit is marked unclear. This removes most false positives." />
+
+            <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+                <Button Content="Save" Style="{DynamicResource AccentButtonStyle}" MinWidth="90" Command="{Binding SaveCommand}" />
+                <Button Content="Open data folder" Margin="8,0,0,0" Command="{Binding OpenDataFolderCommand}" />
+            </StackPanel>
+            <TextBlock Text="{Binding Message}" Margin="0,8,0,0" TextWrapping="Wrap" />
+            <TextBlock Margin="0,12,0,0" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap">
+                <Run Text="Data folder:" /> <Run Text="{Binding DataDirectory, Mode=OneWay}" />
+            </TextBlock>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

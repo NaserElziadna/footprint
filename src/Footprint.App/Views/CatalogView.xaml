@@ -1,0 +1,94 @@
+<UserControl x:Class="Footprint.App.Views.CatalogView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel Margin="8">
+        <StackPanel DockPanel.Dock="Top">
+            <TextBlock Text="Namechecker tools" Style="{StaticResource SectionTitle}" />
+            <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap">
+                <Run Text="From soxoj/osint-namecheckers-list (MIT)." />
+                <Run Text="{Binding Summary, Mode=OneWay}" />
+            </TextBlock>
+            <WrapPanel Margin="0,10,0,10">
+                <TextBox Width="220" Margin="0,0,10,0" Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}"
+                         ToolTip="Search tools" AutomationProperties.Name="Search tools" />
+                <ComboBox Width="190" Margin="0,0,14,0" ItemsSource="{Binding Sections}" SelectedItem="{Binding Section}" />
+                <CheckBox Content="Maintained only" IsChecked="{Binding MaintainedOnly}" Margin="0,0,14,0" MinWidth="0" />
+                <CheckBox Content="Built into Footprint" IsChecked="{Binding IntegratedOnly}" Margin="0,0,14,0" MinWidth="0" />
+                <Button Content="Refresh from GitHub" Command="{Binding RefreshCommand}" IsEnabled="{Binding IsBusy, Converter={StaticResource Equals}, ConverterParameter=False}" />
+            </WrapPanel>
+        </StackPanel>
+
+        <ListBox ItemsSource="{Binding EntriesView}" HorizontalContentAlignment="Stretch" BorderThickness="0" Background="Transparent"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                 VirtualizingPanel.ScrollUnit="Pixel">
+            <ListBox.GroupStyle>
+                <GroupStyle>
+                    <GroupStyle.HeaderTemplate>
+                        <DataTemplate>
+                            <TextBlock Margin="0,14,0,6" FontSize="16" FontWeight="SemiBold">
+                                <Run Text="{Binding Name, Mode=OneWay}" />
+                                <Run Text="{Binding ItemCount, Mode=OneWay}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            </TextBlock>
+                        </DataTemplate>
+                    </GroupStyle.HeaderTemplate>
+                </GroupStyle>
+            </ListBox.GroupStyle>
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                    <Setter Property="Padding" Value="0" />
+                    <Setter Property="Margin" Value="0,0,0,6" />
+                    <Setter Property="Focusable" Value="False" />
+                </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Style="{StaticResource Muted}" ToolTip="Strengths noted in the list"
+                                           Visibility="{Binding Pros, Converter={StaticResource VisibleWhen}}">
+                                    <Run Text="👍" /><Run Text="{Binding Pros, Mode=OneWay}" />
+                                </TextBlock>
+                                <Button Content="{Binding Name}" Style="{StaticResource LinkButton}" FontWeight="SemiBold" FontSize="15"
+                                        Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding Url}" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            <WrapPanel Margin="0,6,0,0">
+                                <Border Style="{StaticResource Pill}" Background="{DynamicResource SystemFillColorSuccessBackgroundBrush}"
+                                        Visibility="{Binding IsIntegrated, Converter={StaticResource VisibleWhen}}">
+                                    <TextBlock FontSize="11" Foreground="{DynamicResource SystemFillColorSuccessBrush}">
+                                        <Run Text="Footprint:" /> <Run Text="{Binding Integration, Mode=OneWay}" />
+                                    </TextBlock>
+                                </Border>
+                                <Border Style="{StaticResource Pill}" Background="{DynamicResource SystemFillColorCautionBackgroundBrush}"
+                                        Visibility="{Binding IsExcluded, Converter={StaticResource VisibleWhen}}">
+                                    <TextBlock Text="{Binding Integration}" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource SystemFillColorCautionBrush}" />
+                                </Border>
+                                <Border Style="{StaticResource Pill}" Visibility="{Binding Sites, Converter={StaticResource VisibleWhen}}">
+                                    <TextBlock FontSize="11"><Run Text="{Binding Sites, Mode=OneWay, StringFormat=N0}" /> <Run Text="sites" /></TextBlock>
+                                </Border>
+                                <Border Style="{StaticResource Pill}" Background="{DynamicResource SystemFillColorCautionBackgroundBrush}"
+                                        Visibility="{Binding Maintained, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}">
+                                    <TextBlock Text="unmaintained" FontSize="11" Foreground="{DynamicResource SystemFillColorCautionBrush}" />
+                                </Border>
+                            </WrapPanel>
+                            <Expander Header="Details" Margin="0,4,0,0" Visibility="{Binding Details.Count, Converter={StaticResource VisibleWhen}}">
+                                <ItemsControl ItemsSource="{Binding Details}" Margin="0,4,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding StringFormat='• {0}'}" TextWrapping="Wrap" Style="{StaticResource Muted}" Margin="0,1" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Expander>
+                            <TextBox Text="{Binding Install, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" FontSize="12" Margin="0,6,0,0"
+                                     ToolTip="Install command (select to copy)"
+                                     Visibility="{Binding Install, Converter={StaticResource VisibleWhen}}" />
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</UserControl>

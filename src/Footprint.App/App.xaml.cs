@@ -1,0 +1,21 @@
+using System.Windows;
+using System.Windows.Threading;
+
+namespace Footprint.App;
+
+public partial class App : Application
+{
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        DispatcherUnhandledException += OnUnhandled;
+        base.OnStartup(e);
+    }
+
+    private void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        MessageBox.Show(e.Exception.Message, "Footprint", MessageBoxButton.OK, MessageBoxImage.Warning);
+        e.Handled = true;
+        // If the main window never came up there is nothing to return to.
+        if (MainWindow is null || !MainWindow.IsLoaded) Shutdown(1);
+    }
+}

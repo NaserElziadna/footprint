@@ -1,0 +1,25 @@
+<UserControl x:Class="Footprint.App.Views.AboutView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="8" MaxWidth="720" HorizontalAlignment="Left">
+            <TextBlock Text="About Footprint" Style="{StaticResource SectionTitle}" />
+            <TextBlock TextWrapping="Wrap" Margin="0,4,0,0"
+                       Text="Footprint is a Windows app for username OSINT. It reimplements the checking logic of the open-source tools in soxoj/osint-namecheckers-list in C#, and runs their site databases directly. Nothing else needs to be installed." />
+
+            <TextBlock Text="Reading the results" FontWeight="SemiBold" FontSize="15" Margin="0,16,0,4" />
+            <TextBlock TextWrapping="Wrap" Text="• Found: the site answered the way it does for an existing account." />
+            <TextBlock TextWrapping="Wrap" Text="• Unclear: the answer matched neither pattern. The site may block automated checks, show a captcha, or have changed its layout." />
+            <TextBlock TextWrapping="Wrap" Text="• Not found: the site answered the way it does for a missing account." />
+            <TextBlock TextWrapping="Wrap" Text="• Confidence rises when several engines agree or profile data was extracted, and falls when another engine disagrees." />
+
+            <TextBlock Text="Responsible use" FontWeight="SemiBold" FontSize="15" Margin="0,16,0,4" />
+            <TextBlock TextWrapping="Wrap"
+                       Text="Use Footprint lawfully and ethically, for example to check your own online exposure, protect a brand, or run an authorised investigation. Respect each platform's terms of service and the law. A match does not prove two accounts belong to the same person." />
+
+            <TextBlock Text="Credits" FontWeight="SemiBold" FontSize="15" Margin="0,16,0,4" />
+            <TextBlock TextWrapping="Wrap" Style="{StaticResource Muted}"
+                       Text="Tool list: soxoj/osint-namecheckers-list (MIT). Site databases are downloaded at runtime from each project's repository and remain under their own licenses (see the Engines tab). Footprint itself is MIT licensed." />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -1,0 +1,46 @@
+﻿<UserControl x:Class="Footprint.App.Views.HistoryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel Margin="8">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <TextBlock Text="History" Style="{StaticResource SectionTitle}" />
+            <TextBlock Style="{StaticResource Muted}" Text="Every search is saved on this computer. Open one to see its results again or export them." />
+        </StackPanel>
+        <Grid>
+            <ListBox ItemsSource="{Binding Entries}" HorizontalContentAlignment="Stretch" BorderThickness="0" Background="Transparent">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="Margin" Value="0,0,0,6" />
+                        <Setter Property="Focusable" Value="False" />
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource Card}">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="Open" Margin="0,0,6,0"
+                                            Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}" />
+                                    <Button Content="Delete"
+                                            Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock FontWeight="SemiBold" FontSize="15"><Run Text="@" /><Run Text="{Binding Username, Mode=OneWay}" /></TextBlock>
+                                    <TextBlock Style="{StaticResource Muted}">
+                                        <Run Text="{Binding StartedLocal, Mode=OneWay, StringFormat=g}" />
+                                        <Run Text="·" /> <Run Text="{Binding Found, Mode=OneWay}" /> <Run Text="accounts found" />
+                                    </TextBlock>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Text="No searches yet." HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource Muted}"
+                       Visibility="{Binding Entries.Count, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}" />
+        </Grid>
+    </DockPanel>
+</UserControl>
