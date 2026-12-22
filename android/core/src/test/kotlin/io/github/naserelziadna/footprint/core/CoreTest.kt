@@ -253,7 +253,7 @@ class DataStoreTest {
 
 class CatalogTest {
     @Test fun `parses the embedded list`() {
-        val entries = Catalog.load(EngineRegistry()).associateBy { it.name }
+        val entries = Catalog.annotate(Catalog.parse(Catalog.embedded()), EngineRegistry()).associateBy { it.name }
         assertTrue(entries.size > 40)
         val maigret = entries["Maigret"]!!
         assertEquals("Open source tools", maigret.section)
@@ -267,7 +267,7 @@ class CatalogTest {
 
     @Test fun `every open source tool is mapped to an existing engine`() {
         val registry = EngineRegistry()
-        val tools = Catalog.load(registry).filter { it.section == "Open source tools" }
+        val tools = Catalog.annotate(Catalog.parse(Catalog.embedded()), registry).filter { it.section == "Open source tools" }
         for (t in tools) {
             val integration = assertNotNull(t.integration, t.name)
             if (EngineRegistry.isIntegrated(integration)) assertNotNull(registry[integration.substringAfter(':')], t.name)

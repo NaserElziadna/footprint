@@ -1,5 +1,7 @@
 package io.github.naserelziadna.footprint.core
 
+import java.io.IOException
+
 data class CatalogEntry(
     val name: String,
     val url: String,
@@ -9,6 +11,8 @@ data class CatalogEntry(
     val sites: Int?,
     val install: String?,
     val maintained: Boolean,
+    /** Strengths noted in the list. */
+    val pros: Int = 0,
     /** How Footprint uses this tool, or null when it is not an open-source tool. */
     val integration: String? = null,
 ) {
@@ -28,7 +32,24 @@ object Catalog {
 
     fun embedded(): String = resourceText("namecheckers.md")
 
-    fun load(registry: EngineRegistry): List<CatalogEntry> = parse(embedded()).map {
+    val source = DataSource(
+        "namecheckers", "https://raw.githubusercontent.com/soxoj/osint-namecheckers-list/HEAD/README.md", "namecheckers-README.md",
+    )
+
+    /** The bundled list, or a fresher copy that was downloaded earlier. [refresh] downloads it now and throws when that fails. */
+    suspend fun load(registry: EngineRegistry, store: DataStore, refresh: Boolean = false): List<CatalogEntry> {
+        val text = if (refresh || store.lastUpdated(source) != null) {
+            try {
+                store.get(source, refresh)
+            } catch (e: IOException) {
+                if (refresh) throw e
+                embedded()
+            }
+        } else embedded()
+        return annotate(parse(text).ifEmpty { parse(embedded()) }, registry)
+    }
+
+    fun annotate(entries: List<CatalogEntry>, registry: EngineRegistry) = entries.map {
         if (it.section == "Open source tools") it.copy(integration = registry.integrationFor(it.name)) else it
     }
 
@@ -58,6 +79,7 @@ object Catalog {
                 sites = siteCount.findAll(text).mapNotNull { it.groupValues[1].replace(",", "").toIntOrNull() }.maxOrNull(),
                 install = installCmd.find(text)?.groupValues?.get(1),
                 maintained = !unmaintained.containsMatchIn(text),
+                pros = text.split("👍").size - 1,
             )
         }
     }

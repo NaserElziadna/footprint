@@ -116,8 +116,17 @@ dotnet run --project src/Footprint.Cli -- update       # re-download all databas
 module is a Kotlin port of `Footprint.Core`: the same 21 engines, detection rules, control check, merging, reports and
 history format. A search keeps running, with a progress notification, while you use other apps.
 
-It can also search by image: choose a photo or paste an image link, and see where it appears on Google Lens, Yandex Images
-or TinEye. The photo is shrunk, stripped of its metadata and sent only to the site you tap.
+A search checks about 150 well-known networks first (`KnownSites.kt`), then everything else, and shows the profile
+pictures it finds. Type a full name instead of a username to search Bluesky, Mastodon and GitHub for people and to get
+likely usernames.
+
+Tap an engine to browse all of its site rules, and set how many sites a search checks per engine, up to all of them.
+
+It can also search by image: choose a photo or paste an image link, and the app asks Google Lens, Yandex Images, TinEye,
+SauceNAO, IQDB and trace.moe at once and shows the merged matches in one list. The photo is shrunk, stripped of its
+metadata and sent to every service you leave selected. Google Lens and TinEye only answer to a browser, so their pages
+run hidden inside the app; if one asks for a robot check, you can complete it there. These services offer no public
+interface for this, so a change on their side can break them until the app is updated.
 
 The app logs what it does on the phone. Settings > Log > Share log sends that log as a text file, with usernames you
 searched for masked.

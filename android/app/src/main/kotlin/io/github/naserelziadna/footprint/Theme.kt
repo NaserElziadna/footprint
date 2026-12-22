@@ -1,41 +1,41 @@
 package io.github.naserelziadna.footprint
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import io.github.naserelziadna.footprint.core.CheckStatus
 
 private val light = lightColorScheme(
-    primary = Color(0xFF3B5BDB), onPrimary = Color.White,
-    primaryContainer = Color(0xFFDDE3FF), onPrimaryContainer = Color(0xFF0B1F66),
-    secondaryContainer = Color(0xFFE1E5F7), onSecondaryContainer = Color(0xFF1B2340),
-    background = Color(0xFFFBFBFD), surface = Color(0xFFFBFBFD),
+    primary = Color(0xFF4A3AFF), onPrimary = Color.White,
+    primaryContainer = Color(0xFFE4E1FF), onPrimaryContainer = Color(0xFF170A8C),
+    secondary = Color(0xFF5A5B78), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE6E5F8), onSecondaryContainer = Color(0xFF22223D),
+    background = Color(0xFFF7F7FC), onBackground = Color(0xFF16161F),
+    surface = Color(0xFFF7F7FC), onSurface = Color(0xFF16161F),
+    surfaceVariant = Color(0xFFE6E6F0), onSurfaceVariant = Color(0xFF565768),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White, surfaceContainer = Color(0xFFEFEFF7),
+    surfaceContainerHigh = Color(0xFFE9E9F3), surfaceContainerHighest = Color(0xFFE2E2EE),
+    outline = Color(0xFF85869A), outlineVariant = Color(0xFFD5D5E2),
 )
 private val dark = darkColorScheme(
-    primary = Color(0xFFAEBDFF), onPrimary = Color(0xFF14276F),
-    primaryContainer = Color(0xFF2C41A0), onPrimaryContainer = Color(0xFFDDE3FF),
-    secondaryContainer = Color(0xFF343B57), onSecondaryContainer = Color(0xFFE1E5F7),
-    background = Color(0xFF121318), surface = Color(0xFF121318),
+    primary = Color(0xFFABA5FF), onPrimary = Color(0xFF1C0F85),
+    primaryContainer = Color(0xFF3528B8), onPrimaryContainer = Color(0xFFE4E1FF),
+    secondary = Color(0xFFC3C3DE), onSecondary = Color(0xFF2B2C44),
+    secondaryContainer = Color(0xFF34355A), onSecondaryContainer = Color(0xFFE4E3FA),
+    background = Color(0xFF0E0E16), onBackground = Color(0xFFE7E7F1),
+    surface = Color(0xFF0E0E16), onSurface = Color(0xFFE7E7F1),
+    surfaceVariant = Color(0xFF2A2A38), onSurfaceVariant = Color(0xFFA9AABF),
+    surfaceContainerLowest = Color(0xFF09090F), surfaceContainerLow = Color(0xFF181823), surfaceContainer = Color(0xFF15151F),
+    surfaceContainerHigh = Color(0xFF21212E), surfaceContainerHighest = Color(0xFF2B2B3A),
+    outline = Color(0xFF777890), outlineVariant = Color(0xFF33334A),
 )
 
 @Composable
-fun FootprintTheme(content: @Composable () -> Unit) {
-    val isDark = isSystemInDarkTheme()
-    val colors = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            LocalContext.current.let { if (isDark) dynamicDarkColorScheme(it) else dynamicLightColorScheme(it) }
-        isDark -> dark
-        else -> light
-    }
-    MaterialTheme(colorScheme = colors, content = content)
-}
+fun FootprintTheme(content: @Composable () -> Unit) =
+    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) dark else light, content = content)
 
 /** Text colour for a verdict, readable on the current theme's surfaces. */
 @Composable

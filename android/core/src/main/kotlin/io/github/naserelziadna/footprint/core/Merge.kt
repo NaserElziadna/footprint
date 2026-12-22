@@ -14,6 +14,8 @@ class MergedSite(val key: String, first: SiteResult) {
         private set
     val byEngine = LinkedHashMap<String, SiteResult>()
     val profile = LinkedHashMap<String, String>()
+    var picture: String? = null
+        private set
 
     /** The most positive status any engine reported (invalid counts as not found). */
     val status: CheckStatus
@@ -38,7 +40,8 @@ class MergedSite(val key: String, first: SiteResult) {
         if (existing == null || r.status < existing.status) byEngine[r.engine] = r
         if (r.status == CheckStatus.Found) {
             val current = url.toHttpUrlOrNull()
-            if (current == null || current.encodedPath == "/") url = r.url
+            if (current == null || current.encodedPath == "/" || current.host.substringBefore('.') in SiteKey.interfaces) url = r.url
+            if (picture == null) picture = r.picture
             r.profile.forEach { (k, v) -> if (k !in profile) profile[k] = v }
         }
         if (niceness(r.site) > niceness(site)) site = r.site

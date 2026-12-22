@@ -2,7 +2,6 @@ package io.github.naserelziadna.footprint
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.core.content.ContextCompat
 import io.github.naserelziadna.footprint.core.Catalog
@@ -12,7 +11,11 @@ import io.github.naserelziadna.footprint.core.DataStore
 import io.github.naserelziadna.footprint.core.EngineRegistry
 import io.github.naserelziadna.footprint.core.HistoryStore
 import io.github.naserelziadna.footprint.core.HttpProber
+import io.github.naserelziadna.footprint.core.KnownSites
 import io.github.naserelziadna.footprint.core.MergedSite
+import io.github.naserelziadna.footprint.core.NameSearch
+import io.github.naserelziadna.footprint.core.People
+import io.github.naserelziadna.footprint.core.Person
 import io.github.naserelziadna.footprint.core.Reports
 import io.github.naserelziadna.footprint.core.ResultSet
 import io.github.naserelziadna.footprint.core.SearchEvent
@@ -25,6 +28,7 @@ import io.github.naserelziadna.footprint.core.SiteResult
 import io.github.naserelziadna.footprint.core.Username
 import io.github.naserelziadna.footprint.core.engines.DatasetEngine
 import io.github.naserelziadna.footprint.core.engines.EngineInfo
+import io.github.naserelziadna.footprint.core.engines.SiteDefinition
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,8 +38,11 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -62,6 +69,9 @@ data class SiteRow(
     val profile: List<Pair<String, String>>,
     val protection: List<String>,
     val badges: List<Badge>,
+    val picture: String? = null,
+    /** Position in the list of well-known networks; null for other sites. */
+    val knownRank: Int? = null,
 )
 
 @Immutable
@@ -72,17 +82,25 @@ data class SearchState(
     val total: Int = 0,
     val message: String = "Enter a username to see where it is in use.",
     val rows: Map<CheckStatus, List<SiteRow>> = emptyMap(),
+    /** How many of the [total] checks are for well-known networks. They run first. */
+    val known: Int = 0,
 ) {
     fun count(status: CheckStatus) = rows[status]?.size ?: 0
     val hasResults get() = rows.isNotEmpty()
 }
 
+/** Accounts found by a person's name, and usernames worth trying. */
+@Immutable
+data class PeopleState(
+    val name: String = "",
+    val running: Boolean = false,
+    val found: List<Person> = emptyList(),
+    val failed: List<String> = emptyList(),
+    val usernames: List<String> = emptyList(),
+)
+
 @Immutable
 data class EngineRow(val info: EngineInfo, val sites: Int? = null, val updated: Long? = null, val status: String = "")
-
-/** The photo chosen for the image search. */
-@Immutable
-data class ImageState(val picture: Picture? = null, val loading: Boolean = false, val error: String? = null)
 
 /** What the next search will use. */
 @Immutable
@@ -90,6 +108,8 @@ data class Selection(
     val engines: Set<String>,
     val categories: Set<String> = emptySet(),
     val includeNsfw: Boolean = false,
+    /** Only the well-known networks. */
+    val knownOnly: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -116,7 +136,28 @@ class AppState(private val context: Context) {
     val search: StateFlow<SearchState> = _search.asStateFlow()
 
     val defaultEngines = registry.engines.filter { it.info.defaultEnabled }.map { it.info.id }.toSet()
-    val selection = MutableStateFlow(Selection(defaultEngines))
+
+    /** Remembers the choices of the last search. */
+    private val preferences = context.getSharedPreferences("search", Context.MODE_PRIVATE)
+    val selection = MutableStateFlow(
+        Selection(
+            preferences.getStringSet("engines", null)?.filter { registry[it] != null }?.toSet() ?: defaultEngines,
+            preferences.getStringSet("categories", null)?.toSet().orEmpty(),
+            preferences.getBoolean("adult", false),
+            preferences.getBoolean("knownOnly", false),
+        ),
+    )
+
+    /** The site rules of every engine that is loaded, by engine id. */
+    private val _sites = MutableStateFlow<Map<String, List<SiteDefinition>>>(emptyMap())
+    val sites: StateFlow<Map<String, List<SiteDefinition>>> = _sites.asStateFlow()
+
+    /** How many checks a search with the current choices makes; null until every selected engine is loaded. */
+    val plannedChecks: StateFlow<Int?> = combine(selection, _settings, _sites) { chosen, limits, loaded ->
+        val options = SearchOptions(chosen.engines, chosen.categories, chosen.includeNsfw, chosen.knownOnly)
+        if (!loaded.keys.containsAll(chosen.engines)) null
+        else chosen.engines.sumOf { SearchRunner.top(SearchRunner.filter(loaded.getValue(it), options), limits.maxSitesPerEngine).size }
+    }.stateIn(scope, SharingStarted.WhileSubscribed(5000), null)
 
     private val _categories = MutableStateFlow<List<String>>(emptyList())
     val categories: StateFlow<List<String>> = _categories.asStateFlow()
@@ -129,10 +170,26 @@ class AppState(private val context: Context) {
     private val _enginesBusy = MutableStateFlow(false)
     val enginesBusy: StateFlow<Boolean> = _enginesBusy.asStateFlow()
 
-    val catalog: List<CatalogEntry> by lazy { Catalog.load(registry) }
+    private val _catalog = MutableStateFlow<List<CatalogEntry>>(emptyList())
+    val catalog: StateFlow<List<CatalogEntry>> = _catalog.asStateFlow()
+
+    /** Loads the tool list; [done] gets false when a [refresh] from GitHub failed. */
+    fun loadCatalog(refresh: Boolean = false, done: (Boolean) -> Unit = {}) {
+        scope.launch {
+            val ok = try {
+                _catalog.value = Catalog.load(registry, store, refresh)
+                true
+            } catch (e: IOException) {
+                AppLog.w("catalog refresh failed: $e")
+                false
+            }
+            withContext(Dispatchers.Main) { done(ok) }
+        }
+    }
 
     init {
         scope.launch(Dispatchers.IO) { _history.value = historyStore.list() }
+        loadCatalog()
     }
 
     // ---- search ----
@@ -164,11 +221,12 @@ class AppState(private val context: Context) {
         val started = Instant.now()
         val startedNanos = System.nanoTime()
         var total = 0
+        var known = 0
         val failed = mutableListOf<String>()
         var outcome = "Stopped"
 
         fun publish(running: Boolean, message: String) {
-            _search.value = SearchState(username, running, set.raw.size, total, message, snapshot(set))
+            _search.value = SearchState(username, running, set.raw.size, total, message, snapshot(set), known)
         }
 
         val ticker = scope.launch(resultsDispatcher) {
@@ -177,17 +235,20 @@ class AppState(private val context: Context) {
                 delay(400)
                 if (total > 0 && set.raw.size != shown) {
                     shown = set.raw.size
-                    publish(true, "%,d of %,d checks".format(Locale.getDefault(), shown, total))
+                    val message = if (shown < known) "Big networks first: %,d of %,d checks".format(Locale.getDefault(), shown, known)
+                    else "Other sites: %,d of %,d checks".format(Locale.getDefault(), shown - known, total - known)
+                    publish(true, message)
                 }
             }
         }
         try {
             HttpProber(_settings.value).use { prober ->
-                val options = SearchOptions(chosen.engines, chosen.categories, chosen.includeNsfw)
+                val options = SearchOptions(chosen.engines, chosen.categories, chosen.includeNsfw, chosen.knownOnly)
                 SearchRunner(registry, store, _settings.value, prober).run(username, options).collect { event ->
                     when (event) {
                         is SearchEvent.Started -> {
                             total = event.sitesPerEngine.values.sum()
+                            known = event.known
                             AppLog.i("databases ready after ${(System.nanoTime() - startedNanos) / 1_000_000} ms: ${event.sitesPerEngine}")
                         }
                         is SearchEvent.Checked -> {
@@ -244,12 +305,14 @@ class AppState(private val context: Context) {
     }
 
     private fun snapshot(set: ResultSet): Map<CheckStatus, List<SiteRow>> = set.sites.map(::row)
-        .sortedWith(compareByDescending<SiteRow> { it.confidence }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.site })
+        .sortedWith(compareBy<SiteRow> { it.knownRank ?: Int.MAX_VALUE }.thenByDescending { it.confidence }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.site })
         .groupBy { it.status }
 
     private fun row(s: MergedSite) = SiteRow(
         key = s.key,
-        site = s.site,
+        site = KnownSites.of(s.url)?.takeIf { it.host == s.key }?.name ?: s.site,
+        picture = s.picture,
+        knownRank = KnownSites.of(s.url)?.rank,
         url = s.url,
         category = s.category,
         status = s.status,
@@ -259,52 +322,65 @@ class AppState(private val context: Context) {
         badges = s.byEngine.values.map { Badge(it.engine, it.status, it.httpStatus, it.detail) },
     )
 
-    /** Loads the category names of the default engines (the opt-in ones have none). */
+    /** Loads the databases of the selected engines to learn their categories and how many checks a search will make. */
     fun loadCategories() {
-        if (_categories.value.isNotEmpty()) return
+        val wanted = selection.value.engines + defaultEngines
+        if (_sites.value.keys.containsAll(wanted)) return
         scope.launch {
-            val found = sortedSetOf(String.CASE_INSENSITIVE_ORDER)
-            for (engine in registry.select(defaultEngines)) {
+            registry.prepare(store)
+            for (engine in registry.select(wanted)) {
+                if (engine.info.id in _sites.value) continue
                 try {
-                    registry.prepare(store)
-                    engine.load(store).filter { !it.nsfw }.mapTo(found) { it.category.lowercase() }
+                    remember(engine.info.id, engine.load(store))
                 } catch (e: CancellationException) {
                     throw e
-                } catch (e: Exception) {
-                    AppLog.w("categories of ${engine.info.id} not available: $e")
-                    // Offline or a broken database: show what is available.
+                } catch (e: Exception) { // offline or a broken database: show what is available
+                    AppLog.w("engine ${engine.info.id} not available: $e")
+                    setEngine(engine.info.id) { it.copy(status = "Not available: ${e.message}") }
                 }
             }
-            _categories.value = found.toList()
+        }
+    }
+
+    private fun remember(id: String, sites: List<SiteDefinition>) {
+        _sites.update { it + (id to sites) }
+        val updated = (registry[id] as? DatasetEngine)?.let { store.lastUpdated(it.source) }
+        setEngine(id) { it.copy(sites = sites.size, updated = updated, status = "") }
+        val names = sites.filter { !it.nsfw }.map { it.category.lowercase() }.toSet()
+        _categories.update { old -> (old + names).filter(String::isNotEmpty).toSortedSet().toList() }
+    }
+
+    fun select(new: Selection) {
+        selection.value = new
+        preferences.edit().putStringSet("engines", new.engines).putStringSet("categories", new.categories).putBoolean("adult", new.includeNsfw)
+            .putBoolean("knownOnly", new.knownOnly).apply()
+        loadCategories()
+    }
+
+    // ---- name search ----
+
+    private val _people = MutableStateFlow(PeopleState())
+    val people: StateFlow<PeopleState> = _people.asStateFlow()
+    private var peopleJob: Job? = null
+
+    fun searchName(name: String) {
+        peopleJob?.cancel()
+        _people.value = PeopleState(name.trim(), running = true, usernames = NameSearch.usernames(name))
+        peopleJob = scope.launch {
+            val answer = try {
+                HttpProber(_settings.value).use { NameSearch(it).search(name) }
+            } catch (e: IllegalArgumentException) { // unusable proxy
+                AppLog.w("name search failed", e)
+                People(emptyList(), listOf("Name search"))
+            }
+            AppLog.i("name search: ${answer.found.groupingBy { it.source }.eachCount()}, failed=${answer.failed}")
+            _people.update { it.copy(running = false, found = answer.found, failed = answer.failed) }
         }
     }
 
     // ---- image search ----
 
-    private val _image = MutableStateFlow(ImageState())
-    val image: StateFlow<ImageState> = _image.asStateFlow()
-
-    /** What the result page should show; too big to travel in an intent. */
-    @Volatile var imageQuery: ImageQuery? = null
-
-    fun loadImage(uri: Uri) {
-        _image.value = ImageState(loading = true)
-        scope.launch(Dispatchers.IO) {
-            _image.value = try {
-                val picture = context.contentResolver.loadPicture(uri)
-                AppLog.i("photo loaded: ${picture.preview.width}x${picture.preview.height}, ${picture.jpeg.size} bytes")
-                ImageState(picture)
-            } catch (e: Exception) { // unreadable file, or the app that owns it failed
-                AppLog.w("photo could not be loaded", e)
-                ImageState(error = "This photo could not be opened.")
-            }
-        }
-    }
-
-    fun clearImage() {
-        _image.value = ImageState()
-        imageQuery = null
-    }
+    val images = ImageStateHolder(context, scope, { _settings.value }, { selection.value.includeNsfw })
 
     // ---- export ----
 
@@ -356,6 +432,7 @@ class AppState(private val context: Context) {
         if (!_enginesBusy.compareAndSet(expect = false, update = true)) return
         scope.launch {
             try {
+                registry.prepare(store)
                 for (engine in registry.engines) {
                     val id = engine.info.id
                     setEngine(id) { it.copy(status = if (download) "Downloading…" else "Loading…") }
@@ -364,14 +441,12 @@ class AppState(private val context: Context) {
                             store.get(engine.source, force = true)
                             engine.invalidate()
                         }
-                        val sites = engine.load(store).size
-                        val updated = (engine as? DatasetEngine)?.let { store.lastUpdated(it.source) }
-                        setEngine(id) { it.copy(sites = sites, updated = updated, status = "") }
+                        remember(id, engine.load(store))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) { // offline, or an upstream database changed its format
                         AppLog.w("engine $id could not be loaded", e)
-                        setEngine(id) { it.copy(status = e.message ?: "Unavailable") }
+                        setEngine(id) { it.copy(status = "Not available: ${e.message}") }
                     }
                 }
             } finally {

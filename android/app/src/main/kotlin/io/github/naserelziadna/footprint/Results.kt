@@ -1,0 +1,248 @@
+package io.github.naserelziadna.footprint
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import io.github.naserelziadna.footprint.core.CheckStatus
+import io.github.naserelziadna.footprint.core.NameSearch
+import io.github.naserelziadna.footprint.core.Person
+
+/** A picture, with the first letter of [name] behind it until it loads or when there is none. */
+@Composable
+fun Avatar(picture: String?, name: String, size: Dp, shape: Shape = CircleShape) = Box(Modifier.size(size)) { Tile(picture, name, shape, size.value * 0.42f) }
+
+@Composable
+private fun Tile(picture: String?, name: String, shape: Shape, letter: Float) = Box(
+    Modifier.fillMaxSize().clip(shape).background(Color.hsl(Math.floorMod(name.hashCode(), 360).toFloat(), 0.45f, 0.42f)),
+    contentAlignment = Alignment.Center,
+) {
+    Text(name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?", color = Color.White, fontSize = letter.sp, fontWeight = FontWeight.SemiBold)
+    if (picture != null) AsyncImage(picture, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+}
+
+@Composable
+fun SectionTitle(title: String, count: Int) = Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    Text("$count", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+fun Summary(search: SearchState, pictures: Int) {
+    val found = search.rows[CheckStatus.Found].orEmpty()
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("@${search.username}", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.fillMaxWidth()) {
+                for ((count, label) in listOf(found.size to "accounts", found.count { it.knownRank != null } to "on big networks", pictures to "photos")) {
+                    Column(Modifier.weight(1f)) {
+                        Text("$count", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Text(label, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            if (search.running) {
+                if (search.total == 0) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else LinearProgressIndicator({ search.checks.toFloat() / search.total }, Modifier.fillMaxWidth())
+            }
+            Text(search.message, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+/** The profile pictures side by side: the quickest way to see whether the accounts belong together. */
+@Composable
+fun PictureStrip(rows: List<SiteRow>, onOpen: (SiteRow) -> Unit) = LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    items(rows, key = { it.key }) { row ->
+        Column(Modifier.width(76.dp).clip(RoundedCornerShape(12.dp)).clickable { onOpen(row) }.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Avatar(row.picture, row.site, 68.dp)
+            Text(
+                row.site, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelSmall,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+fun PhotoRow(rows: List<SiteRow>, onOpen: (SiteRow) -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    rows.forEach { row ->
+        Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { onOpen(row) }) {
+            Box(Modifier.fillMaxWidth().aspectRatio(1f)) { Tile(row.picture, row.site, RoundedCornerShape(16.dp), 34f) }
+            Text(row.site, Modifier.padding(4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    repeat(3 - rows.size) { Spacer(Modifier.weight(1f)) }
+}
+
+@Composable
+fun SiteCard(row: SiteRow, onClick: () -> Unit) = AccountCard(
+    picture = row.picture, title = row.site,
+    subtitle = row.profile.firstOrNull { it.first == "name" }?.second ?: row.url.substringAfter("://").removePrefix("www."),
+    detail = row.profile.firstOrNull { it.first == "bio" }?.second, onClick = onClick,
+) {
+    if (row.status == CheckStatus.Found) Confidence(row.confidence)
+}
+
+@Composable
+private fun Confidence(percent: Int) = Surface(shape = CircleShape, color = statusColor(CheckStatus.Found).copy(alpha = 0.14f)) {
+    Text(
+        "$percent%", Modifier.padding(horizontal = 10.dp, vertical = 4.dp), color = statusColor(CheckStatus.Found),
+        style = MaterialTheme.typography.labelLarge,
+    )
+}
+
+@Composable
+private fun AccountCard(picture: String?, title: String, subtitle: String, detail: String?, onClick: () -> Unit, end: @Composable () -> Unit = {}) =
+    Surface(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Avatar(picture, title, 52.dp)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (detail != null) Text(
+                    detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            end()
+        }
+    }
+
+/** Everything known about one account. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SiteSheet(row: SiteRow, onSearchPicture: (String) -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Avatar(row.picture, row.site, 112.dp, RoundedCornerShape(24.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(row.site, style = MaterialTheme.typography.headlineSmall)
+                    if (row.status == CheckStatus.Found) Confidence(row.confidence)
+                    else Text(row.status.label, color = statusColor(row.status), style = MaterialTheme.typography.labelLarge)
+                    Text(row.category, style = MaterialTheme.typography.bodySmall, color = muted)
+                }
+            }
+            row.profile.forEach { (key, value) -> Text(value, style = if (key == "name") MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium) }
+            Text(row.url, style = MaterialTheme.typography.bodySmall, color = muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { context.openUrl(row.url) }, Modifier.weight(1f)) { Text("Open profile") }
+                FilledTonalButton(onClick = { context.copyText(row.url) }, Modifier.weight(1f)) { Text("Copy link") }
+            }
+            if (row.picture != null) FilledTonalButton(onClick = { onSearchPicture(row.picture) }, Modifier.fillMaxWidth()) { Text("Search this picture") }
+            HorizontalDivider()
+            Text("Checked by", style = MaterialTheme.typography.titleSmall)
+            row.badges.forEach {
+                Text(
+                    "${it.engine}: ${it.status.label}" + (it.httpStatus?.let { code -> " · HTTP $code" } ?: "") +
+                        if (it.detail.isEmpty()) "" else " · ${it.detail}",
+                    style = MaterialTheme.typography.bodySmall, color = statusColor(it.status),
+                )
+            }
+            if (row.protection.isNotEmpty()) Text("Protected by ${row.protection.joinToString(", ")}", style = MaterialTheme.typography.bodySmall, color = muted)
+        }
+    }
+}
+
+/** Shown before the first search. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun Welcome(state: AppState, onPick: (String) -> Unit) {
+    val history by state.history.collectAsState()
+    val recent = history.map { it.username }.distinct().take(8)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Where is this name in use?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Type a username to check the big social networks first, then thousands of other sites. Type a full name to find people and likely usernames.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (recent.isNotEmpty()) {
+            Text("Recent", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { recent.forEach { SuggestionChip(onClick = { onPick(it) }, label = { Text("@$it") }) } }
+        }
+    }
+}
+
+/** What the list shows while a person's name is typed. [people] is null until this name was searched. */
+@OptIn(ExperimentalLayoutApi::class)
+fun LazyListScope.nameResults(people: PeopleState?, name: String, onPick: (String) -> Unit) {
+    val usernames = NameSearch.usernames(name)
+    if (usernames.isNotEmpty()) item(key = "usernames") {
+        Column {
+            Text("Likely usernames", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Tap one to check it everywhere.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { usernames.forEach { SuggestionChip(onClick = { onPick(it) }, label = { Text(it) }) } }
+        }
+    }
+    if (people == null) return
+    if (people.running) item(key = "asking") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+    else item(key = "people") {
+        Column {
+            SectionTitle("People with this name", people.found.size)
+            Text(
+                "From Bluesky, Mastodon and GitHub. Many people share a name." +
+                    if (people.failed.isEmpty()) "" else " No answer from ${people.failed.joinToString(", ")}.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    items(people.found) { PersonCard(it) }
+}
+
+@Composable
+private fun PersonCard(person: Person) {
+    val context = LocalContext.current
+    AccountCard(person.picture, person.name.ifEmpty { person.username }, "@${person.username}", person.source, onClick = { context.openUrl(person.url) })
+}

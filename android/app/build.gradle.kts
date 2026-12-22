@@ -19,8 +19,8 @@ android {
         applicationId = "io.github.naserelziadna.footprint"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.2.0"
+        versionCode = 2
+        versionName = "0.3.0"
     }
 
     signingConfigs {
@@ -63,6 +63,8 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.androidx.core)
     implementation(libs.androidx.webkit)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.okhttp)
     implementation(libs.activity.compose)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,34 +16,38 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,16 +61,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import io.github.naserelziadna.footprint.core.CheckStatus
+import io.github.naserelziadna.footprint.core.KnownSites
+import io.github.naserelziadna.footprint.core.NameSearch
 import io.github.naserelziadna.footprint.core.Username
 import io.github.naserelziadna.footprint.core.Variations
 import java.io.IOException
@@ -75,38 +79,50 @@ import java.io.IOException
 private val filters = listOf(CheckStatus.Found, CheckStatus.Unknown, CheckStatus.NotFound, CheckStatus.Error)
 
 @Composable
-fun SearchScreen(state: AppState, username: String, onUsername: (String) -> Unit) {
+fun SearchScreen(state: AppState, username: String, onUsername: (String) -> Unit, onSearchPicture: (String) -> Unit) {
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val search by state.search.collectAsState()
+    val people by state.people.collectAsState()
     val selection by state.selection.collectAsState()
     var filter by rememberSaveable { mutableStateOf(CheckStatus.Found) }
+    var photos by rememberSaveable { mutableStateOf(false) }
     var filterText by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var showOptions by rememberSaveable { mutableStateOf(false) }
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val isName = NameSearch.isName(username)
 
     fun start(name: String) {
         if (search.running || name.isBlank()) return
         focus.clearFocus()
+        if (NameSearch.isName(name)) return state.searchName(name)
         error = state.startSearch(name)
         if (error != null) return
         filter = CheckStatus.Found
+        photos = false
         filterText = ""
         // Only affects the progress notification; the search runs either way.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
+    fun pick(name: String) {
+        onUsername(name)
+        start(name)
+    }
 
     val listState = rememberLazyListState()
-    LaunchedEffect(filter, search.username) { listState.scrollToItem(0) }
+    LaunchedEffect(filter, photos, search.username) { listState.scrollToItem(0) }
 
-    val rows = remember(search.rows, filter, filterText) {
+    val rows = remember(search.rows, filter, photos, filterText) {
         search.rows[filter].orEmpty().filter {
-            filterText.isBlank() || listOf(it.site, it.category, it.url).any { s -> s.contains(filterText.trim(), ignoreCase = true) }
+            (!photos || it.picture != null) &&
+                (filterText.isBlank() || listOf(it.site, it.category, it.url).any { s -> s.contains(filterText.trim(), ignoreCase = true) })
         }
     }
+    val withPicture = remember(search.rows) { search.rows[CheckStatus.Found].orEmpty().filter { it.picture != null } }
 
     // A lazy list stays anchored to its first item, which would hide better matches that arrive above it.
     // Someone who has not scrolled wants to see the top.
@@ -117,62 +133,71 @@ fun SearchScreen(state: AppState, username: String, onUsername: (String) -> Unit
     }
 
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            TextField(
                 value = username,
                 onValueChange = {
                     onUsername(it)
                     error = null
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                label = { Text("Username") },
-                prefix = { Text("@") },
+                placeholder = { Text("Username or full name") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 singleLine = true,
                 isError = error != null,
                 supportingText = error?.let { { Text(it) } },
                 trailingIcon = {
                     if (username.isNotEmpty()) IconButton(onClick = { onUsername("") }) {
-                        Icon(Icons.Default.Clear, contentDescription = "Clear username")
+                        Icon(Icons.Default.Clear, contentDescription = "Clear")
                     }
                 },
+                shape = CircleShape,
+                colors = TextFieldDefaults.colors(
+                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, errorIndicatorColor = Color.Transparent,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ),
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false,
-                    keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Search,
+                    keyboardType = KeyboardType.Text, imeAction = ImeAction.Search,
                 ),
                 keyboardActions = KeyboardActions(onSearch = { start(username) }),
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (search.running) Button(onClick = state::stopSearch, Modifier.weight(1f)) { Text("Stop") }
-                else Button(onClick = { start(username) }, Modifier.weight(1f), enabled = username.isNotBlank()) { Text("Search") }
-                OutlinedButton(onClick = { showOptions = true }) { Text("Engines (${selection.engines.size})") }
+                if (search.running) Button(onClick = state::stopSearch, Modifier.weight(1f).height(48.dp)) { Text("Stop") }
+                else Button(onClick = { start(username) }, Modifier.weight(1f).height(48.dp), enabled = username.isNotBlank()) {
+                    Text(if (isName) "Search this name" else "Search")
+                }
+                FilledTonalButton(onClick = { showOptions = true }, Modifier.height(48.dp)) { Text("Options") }
                 if (search.hasResults && !search.running) ExportMenu(state, search.username)
             }
-            if (search.running) {
-                if (search.total == 0) LinearProgressIndicator(Modifier.fillMaxWidth())
-                else LinearProgressIndicator({ search.checks.toFloat() / search.total }, Modifier.fillMaxWidth())
-            }
-            Text(search.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
-        if (search.hasResults) {
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                filters.forEach {
-                    FilterChip(selected = filter == it, onClick = { filter = it }, label = { Text("${it.label} ${search.count(it)}") })
-                }
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(), state = listState,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (isName) {
+                nameResults(people.takeIf { it.name == username.trim() }, username, ::pick)
+                return@LazyColumn
             }
-        }
-
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
+            if (search.hasResults || search.running) item(key = "summary") { Summary(search, withPicture.size) }
             if (search.hasResults) {
+                if (withPicture.isNotEmpty() && !photos) item(key = "pictures") { PictureStrip(withPicture) { opened = it.key } }
+                item(key = "tabs") {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        filters.forEach {
+                            FilterChip(selected = filter == it && !photos, onClick = { filter = it; photos = false }, label = { Text("${it.label} ${search.count(it)}") })
+                            if (it == CheckStatus.Found && withPicture.isNotEmpty()) {
+                                FilterChip(photos, onClick = { filter = CheckStatus.Found; photos = true }, label = { Text("Photos ${withPicture.size}") })
+                            }
+                        }
+                    }
+                }
                 if (search.count(filter) > 10 || filterText.isNotEmpty()) item(key = "filter") {
                     OutlinedTextField(
-                        filterText, { filterText = it },
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                        placeholder = { Text("Filter by site, category or link") },
-                        singleLine = true,
+                        filterText, { filterText = it }, Modifier.fillMaxWidth(),
+                        placeholder = { Text("Filter by site, category or link") }, singleLine = true, shape = RoundedCornerShape(14.dp),
                     )
                 }
                 if (rows.isEmpty()) item(key = "empty") {
@@ -182,15 +207,30 @@ fun SearchScreen(state: AppState, username: String, onUsername: (String) -> Unit
                             search.running -> "Nothing here yet."
                             else -> "Nothing here."
                         },
-                        Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Modifier.padding(vertical = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                items(rows, key = { "site:" + it.key }) { SiteItem(it) }
+                if (photos) items(rows.chunked(3), key = { "photos:" + it[0].key }) { PhotoRow(it) { row -> opened = row.key } }
+                else {
+                    val (known, others) = rows.partition { it.knownRank != null }
+                    if (known.isNotEmpty()) item(key = "known") { SectionTitle("Social networks", known.size) }
+                    items(known, key = { "site:" + it.key }) { SiteCard(it) { opened = it.key } }
+                    if (others.isNotEmpty()) item(key = "others") { SectionTitle("Other sites", others.size) }
+                    items(others, key = { "site:" + it.key }) { SiteCard(it) { opened = it.key } }
+                }
             }
-            if (!search.running) item(key = "variations") { VariationChips(username) { onUsername(it); start(it) } }
+            if (!search.running) {
+                if (!search.hasResults) item(key = "welcome") { Welcome(state, ::pick) }
+                item(key = "variations") { VariationChips(username, ::pick) }
+            }
         }
     }
     if (showOptions) OptionsSheet(state, selection) { showOptions = false }
+    val row = remember(search.rows, opened) { opened?.let { key -> search.rows.values.firstNotNullOfOrNull { rows -> rows.find { it.key == key } } } }
+    if (row != null) SiteSheet(row, onSearchPicture = {
+        opened = null
+        onSearchPicture(it)
+    }) { opened = null }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -200,63 +240,12 @@ private fun VariationChips(username: String, onPick: (String) -> Unit) {
         Username.normalize(username).takeIf(Username::isValid)?.let { Variations.of(it, 12) }.orEmpty()
     }
     if (names.isEmpty()) return
-    Column(Modifier.padding(16.dp)) {
+    Column(Modifier.padding(top = 8.dp)) {
         Text("Also try", style = MaterialTheme.typography.titleSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             names.forEach { SuggestionChip(onClick = { onPick(it) }, label = { Text(it) }) }
         }
     }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SiteItem(row: SiteRow) {
-    val context = LocalContext.current
-    var expanded by rememberSaveable(row.key) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                row.site, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            if (row.status == CheckStatus.Found) Text(
-                "${row.confidence}%", color = statusColor(CheckStatus.Found),
-                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-            )
-        }
-        Text(
-            row.url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = if (expanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
-        )
-        row.profile.take(if (expanded) Int.MAX_VALUE else 1).forEach { (key, value) ->
-            Text(
-                "$key: $value", style = MaterialTheme.typography.bodyMedium,
-                maxLines = if (expanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (expanded) {
-            Text(
-                "Category: ${row.category}" + if (row.protection.isEmpty()) "" else " · Protected by ${row.protection.joinToString(", ")}",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            row.badges.forEach {
-                Text(
-                    "${it.engine}: ${it.status.label}" + (it.httpStatus?.let { code -> " · HTTP $code" } ?: "") +
-                        if (it.detail.isEmpty()) "" else " · ${it.detail}",
-                    style = MaterialTheme.typography.bodySmall, color = statusColor(it.status),
-                )
-            }
-            Row {
-                TextButton(onClick = { context.openUrl(row.url) }) { Text("Open") }
-                TextButton(onClick = { context.copyText(row.url) }) { Text("Copy link") }
-            }
-        } else {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.badges.forEach { Text(it.engine, style = MaterialTheme.typography.labelMedium, color = statusColor(it.status)) }
-            }
-        }
-    }
-    HorizontalDivider()
 }
 
 @Composable
@@ -300,11 +289,41 @@ private fun ExportMenu(state: AppState, username: String) {
 @Composable
 private fun OptionsSheet(state: AppState, selection: Selection, onDismiss: () -> Unit) {
     val categories by state.categories.collectAsState()
-    fun set(new: Selection) { state.selection.value = new }
+    val rows by state.engines.collectAsState()
+    val settings by state.settings.collectAsState()
+    val planned by state.plannedChecks.collectAsState()
+    fun set(new: Selection) = state.select(new)
+    LaunchedEffect(Unit) { state.loadCategories() }
     fun Set<String>.toggle(x: String) = if (x in this) this - x else this + x
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+            Text(
+                planned?.let { "This search uses %,d site rules".format(it) } ?: "Counting site rules…",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Only big networks")
+                    Text(
+                        "Checks ${KnownSites.count} well-known networks and stops. When off, they still come first.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(selection.knownOnly, onCheckedChange = { set(selection.copy(knownOnly = it)) })
+            }
+            Text(
+                "Sites per engine, most popular first. All of them take much longer.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (listOf(200, 500, 1500) + settings.maxSitesPerEngine).filter { it > 0 }.distinct().sorted().plus(0).forEach { limit ->
+                    FilterChip(
+                        settings.maxSitesPerEngine == limit, onClick = { state.saveSettings(settings.copy(maxSitesPerEngine = limit)) },
+                        label = { Text(if (limit == 0) "All" else "%,d".format(limit)) },
+                    )
+                }
+            }
             Row {
                 TextButton(onClick = { set(selection.copy(engines = state.defaultEngines)) }) { Text("Default") }
                 TextButton(onClick = { set(selection.copy(engines = state.registry.engines.map { it.info.id }.toSet())) }) { Text("All") }
@@ -313,11 +332,14 @@ private fun OptionsSheet(state: AppState, selection: Selection, onDismiss: () ->
             for ((title, isDefault) in listOf("Precise engines" to true, "Extra engines (older or cruder rules)" to false)) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.registry.engines.map { it.info }.filter { it.defaultEnabled == isDefault }.forEach { info ->
+                    rows.filter { it.info.defaultEnabled == isDefault }.forEach { row ->
+                        val info = row.info
                         FilterChip(
                             selected = info.id in selection.engines,
                             onClick = { set(selection.copy(engines = selection.engines.toggle(info.id))) },
-                            label = { Text(info.title) },
+                            label = {
+                                Text(info.title + (row.sites?.let { " · %,d".format(it) } ?: if (row.status.startsWith("Not available")) " · not available" else ""))
+                            },
                         )
                     }
                 }

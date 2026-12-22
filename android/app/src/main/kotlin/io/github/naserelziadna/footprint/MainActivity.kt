@@ -97,6 +97,7 @@ private fun App(state: AppState) {
         )
     }
 
+    BrowserSearches(state)
     BackHandler(enabled = tab != Tab.Search) { tab = Tab.Search }
     Scaffold(
         bottomBar = {
@@ -117,7 +118,10 @@ private fun App(state: AppState) {
                 when (tab) {
                     Tab.Search -> Column {
                         ModePicker(images) { images = it }
-                        if (images) ImageScreen(state) else SearchScreen(state, username) { username = it }
+                        if (images) ImageScreen(state) else SearchScreen(state, username, onUsername = { username = it }) { picture ->
+                            images = true
+                            state.images.searchLink(picture)
+                        }
                     }
                     Tab.History -> HistoryScreen(state) {
                         username = it

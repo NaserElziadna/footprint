@@ -34,6 +34,8 @@ data class SiteResult(
     val protection: List<String> = emptyList(),
     /** Profile fields extracted from the page (e.g. name, bio). */
     val profile: Map<String, String> = emptyMap(),
+    /** Address of the profile picture. */
+    val picture: String? = null,
 )
 
 object Username {
@@ -56,6 +58,7 @@ object Username {
 object SiteKey {
     private val bracketed = Regex("""\s*\[.*?\]\s*""")
     private val nonAlnum = Regex("[^a-z0-9]")
+    internal val interfaces = setOf("api", "public-api")
     private val genericLabels = setOf("www", "m", "en", "mobile")
 
     /** Normalises a site name so results from different engines can be merged. */
@@ -71,7 +74,9 @@ object SiteKey {
         val labels = url.host.split('.').toMutableList()
         if (labels.size > 2 && labels[0] in genericLabels) labels.removeAt(0)
         if (!username.isNullOrEmpty() && labels.size > 2 && labels[0] == username.lowercase()) labels.removeAt(0)
-        return if (labels.size >= 2) labels.joinToString(".") else of(r.site)
+        // Some checks ask a well-known network's interface; that is still the same network.
+        if (labels.size > 2 && labels[0] in interfaces && KnownSites.isHost(labels.drop(1).joinToString("."))) labels.removeAt(0)
+        return if (labels.size >= 2) KnownSites.currentHost(labels.joinToString(".")) else of(r.site)
     }
 }
 

@@ -30,12 +30,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Handles size changes itself: a restart would send the picture again. -->
-        <activity
-            android:name=".ImageResultActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|layoutDirection|locale"
-            android:exported="false" />
-
         <service
             android:name=".SearchService"
             android:exported="false"

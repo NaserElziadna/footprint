@@ -3,6 +3,7 @@ package io.github.naserelziadna.footprint.core.engines
 import io.github.naserelziadna.footprint.core.CheckStatus
 import io.github.naserelziadna.footprint.core.DataSource
 import io.github.naserelziadna.footprint.core.DataStore
+import io.github.naserelziadna.footprint.core.KnownSites
 import io.github.naserelziadna.footprint.core.ProbeRequest
 import io.github.naserelziadna.footprint.core.ProbeResponse
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +40,10 @@ class SiteDefinition(
     val buildRequest: (String) -> ProbeRequest,
     /** Decides the status from the response. The second argument is the (mapped) username. */
     val evaluate: (ProbeResponse, String) -> CheckStatus,
-)
+) {
+    /** The well-known network this rule is about, if any. */
+    val known: KnownSites.Site? by lazy(LazyThreadSafetyMode.PUBLICATION) { KnownSites.of(profileUrl("username")) }
+}
 
 interface SiteEngine {
     val info: EngineInfo
