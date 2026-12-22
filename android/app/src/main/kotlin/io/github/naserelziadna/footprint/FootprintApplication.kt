@@ -1,6 +1,9 @@
 package io.github.naserelziadna.footprint
 
 import android.app.Application
+import android.icu.text.Transliterator
+import android.os.Build
+import io.github.naserelziadna.footprint.core.Romanizer
 import android.content.Context
 import coil3.EventListener
 import coil3.ImageLoader
@@ -18,6 +21,10 @@ class FootprintApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         AppLog.start(this)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val latin by lazy { Transliterator.getInstance("Any-Latin; Latin-ASCII") } // slow to make, rarely needed
+            Romanizer.fallback = { latin.transliterate(it) }
+        }
     }
 
     /** Lives as long as the process, so a search survives the activity being recreated or closed. */

@@ -119,6 +119,9 @@ history format. A search keeps running, with a progress notification, while you 
 A search checks about 150 well-known networks first (`KnownSites.kt`), then everything else, and shows the profile
 pictures it finds. Type a full name instead of a username to check every usual username format of it on those
 networks at once, and to search Bluesky, Mastodon and GitHub for people with that name.
+Names can be in any language: `Romanizer.kt` writes Arabic, Hebrew and Cyrillic names in their usual Latin spellings, and
+Android's own transliterator (Android 10+) covers the rest. A name search also asks DuckDuckGo, Bing, Wikipedia, Google News and Bing News
+for pages that mention the name (`WebSearch.kt`).
 
 Tap an engine to browse all of its site rules, and set how many sites a search checks per engine, up to all of them.
 

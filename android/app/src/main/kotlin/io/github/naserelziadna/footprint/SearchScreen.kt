@@ -78,16 +78,20 @@ import java.io.IOException
 
 private val filters = listOf(CheckStatus.Found, CheckStatus.Unknown, CheckStatus.NotFound, CheckStatus.Error)
 
+private enum class Panel { People, Web }
+
 @Composable
 fun SearchScreen(state: AppState, username: String, onUsername: (String) -> Unit, onSearchPicture: (String) -> Unit) {
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val search by state.search.collectAsState()
     val people by state.people.collectAsState()
+    val webState by state.web.collectAsState()
     val selection by state.selection.collectAsState()
     var filter by rememberSaveable { mutableStateOf(CheckStatus.Found) }
     var photos by rememberSaveable { mutableStateOf(false) }
-    var showPeople by rememberSaveable { mutableStateOf(false) }
+    /** What the list shows instead of accounts. */
+    var panel by rememberSaveable { mutableStateOf<Panel?>(null) }
     var filterText by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var showOptions by rememberSaveable { mutableStateOf(false) }
@@ -96,6 +100,7 @@ fun SearchScreen(state: AppState, username: String, onUsername: (String) -> Unit
     val isName = NameSearch.isName(username)
     /** The people found for the name in the field, if it was searched. */
     val namesakes = people.takeIf { isName && it.name == username.trim() }
+    val web = webState.takeIf { isName && it.name == username.trim() }
     /** While a new name is typed, the results of the last search would only confuse. */
     val visible = !isName || search.username == username.trim()
 
@@ -106,7 +111,7 @@ fun SearchScreen(state: AppState, username: String, onUsername: (String) -> Unit
         if (error != null) return
         filter = CheckStatus.Found
         photos = false
-        showPeople = false
+        panel = null
         filterText = ""
         // Only affects the progress notification; the search runs either way.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -119,7 +124,7 @@ fun SearchScreen(state: AppState, username: String, onUsername: (String) -> Unit
     }
 
     val listState = rememberLazyListState()
-    LaunchedEffect(filter, photos, showPeople, search.username) { listState.scrollToItem(0) }
+    LaunchedEffect(filter, photos, panel, search.username) { listState.scrollToItem(0) }
 
     val rows = remember(search.rows, filter, photos, filterText) {
         search.rows[filter].orEmpty().filter {
@@ -146,7 +151,7 @@ fun SearchScreen(state: AppState, username: String, onUsername: (String) -> Unit
                     error = null
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                placeholder = { Text("Username or full name") },
+                placeholder = { Text("Username or name, any language") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 singleLine = true,
                 isError = error != null,
@@ -185,28 +190,36 @@ fun SearchScreen(state: AppState, username: String, onUsername: (String) -> Unit
             if (!visible) {
                 item(key = "formats") { NameFormats(username, searched = false, ::pick) }
                 if (namesakes != null) peopleResults(namesakes)
+                if (web != null) webResults(web)
                 return@LazyColumn
             }
             if (search.hasResults || search.running) item(key = "summary") { Summary(search, withPicture.size) }
             if (search.hasResults) {
-                if (withPicture.isNotEmpty() && !photos && !showPeople) item(key = "pictures") { PictureStrip(withPicture) { opened = it.key } }
+                if (withPicture.isNotEmpty() && !photos && panel == null) item(key = "pictures") { PictureStrip(withPicture) { opened = it.key } }
                 item(key = "tabs") {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         filters.forEach {
-                            FilterChip(selected = filter == it && !photos && !showPeople, onClick = { filter = it; photos = false; showPeople = false }, label = { Text("${it.label} ${search.count(it)}") })
+                            FilterChip(selected = filter == it && !photos && panel == null, onClick = { filter = it; photos = false; panel = null }, label = { Text("${it.label} ${search.count(it)}") })
                             if (it == CheckStatus.Found && withPicture.isNotEmpty()) {
                                 FilterChip(
-                                    photos && !showPeople, onClick = { filter = CheckStatus.Found; photos = true; showPeople = false },
+                                    photos && panel == null, onClick = { filter = CheckStatus.Found; photos = true; panel = null },
                                     label = { Text("Photos ${withPicture.size}") },
                                 )
                             }
                             if (it == CheckStatus.Found && namesakes != null && namesakes.found.isNotEmpty()) {
-                                FilterChip(showPeople, onClick = { showPeople = true }, label = { Text("People ${namesakes.found.size}") })
+                                FilterChip(panel == Panel.People, onClick = { panel = Panel.People }, label = { Text("People ${namesakes.found.size}") })
+                            }
+                            if (it == CheckStatus.Found && web != null) {
+                                FilterChip(panel == Panel.Web, onClick = { panel = Panel.Web }, label = { Text(if (web.running) "Web…" else "Web ${web.pages.size}") })
                             }
                         }
                     }
                 }
-                if (showPeople && namesakes != null) {
+                if (panel == Panel.Web && web != null) {
+                    webResults(web)
+                    return@LazyColumn
+                }
+                if (panel == Panel.People && namesakes != null) {
                     peopleResults(namesakes)
                     return@LazyColumn
                 }

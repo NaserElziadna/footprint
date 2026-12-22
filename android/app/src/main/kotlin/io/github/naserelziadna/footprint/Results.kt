@@ -34,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -53,6 +54,7 @@ import coil3.compose.AsyncImage
 import io.github.naserelziadna.footprint.core.CheckStatus
 import io.github.naserelziadna.footprint.core.NameSearch
 import io.github.naserelziadna.footprint.core.Person
+import io.github.naserelziadna.footprint.core.WebPage
 
 /** A username gets its "@"; a person's name stays as it is. */
 fun shownName(name: String) = if (NameSearch.isName(name)) name else "@$name"
@@ -96,7 +98,7 @@ fun Summary(search: SearchState, pictures: Int) {
             }
             Text(search.message, style = MaterialTheme.typography.bodySmall)
             if (NameSearch.isName(search.username)) Text(
-                "Usernames made from this name. An account can belong to someone else.", style = MaterialTheme.typography.bodySmall,
+                "Usernames made from this name. An account can belong to someone else. Is it spelled differently? Type your own spelling.", style = MaterialTheme.typography.bodySmall,
             )
         }
     }
@@ -211,7 +213,7 @@ fun Welcome(state: AppState, onPick: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Where is this name in use?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         Text(
-            "Type a username to check the big social networks first, then thousands of other sites. Type a full name to check every usual username format of it.",
+            "Type a username to check the big social networks first, then thousands of other sites. Type a full name, in any language, to check every usual username format of it.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (recent.isNotEmpty()) {
@@ -224,7 +226,7 @@ fun Welcome(state: AppState, onPick: (String) -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NameFormats(name: String, searched: Boolean, onPick: (String) -> Unit) {
-    val usernames = NameSearch.usernames(name)
+    val usernames = remember(name) { NameSearch.usernames(name) }
     Column {
         Text(
             if (usernames.isEmpty()) "No usernames for this name" else "${usernames.size} username formats",
@@ -232,7 +234,7 @@ fun NameFormats(name: String, searched: Boolean, onPick: (String) -> Unit) {
         )
         Text(
             when {
-                usernames.isEmpty() -> "Write it in Latin letters to check usernames too. Search looks for people with this name."
+                usernames.isEmpty() -> "This name could not be written in Latin letters, which most sites need. Search looks for people with this name. Type it in Latin letters to check usernames too."
                 searched -> "All checked on the big networks. Tap one to check it on every site."
                 else -> "Search checks all of them on the big networks. Tap one to check only that one, on every site."
             },
@@ -255,6 +257,35 @@ fun LazyListScope.peopleResults(people: PeopleState) {
         }
     }
     items(people.found) { PersonCard(it) }
+}
+
+fun LazyListScope.webResults(web: WebState) {
+    if (web.running) item(key = "web asking") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+    else item(key = "web") {
+        Column {
+            SectionTitle("On the web and in the news", web.pages.size)
+            Text(
+                (if (web.pages.isEmpty()) "No page with this name was found." else "Pages that show this name. They can be about different people.") +
+                    if (web.failed.isEmpty()) "" else " No answer from ${web.failed.joinToString(", ")}.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    items(web.pages) { WebCard(it) }
+}
+
+@Composable
+private fun WebCard(page: WebPage) {
+    val context = LocalContext.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(onClick = { context.openUrl(page.url) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(listOf(page.site, page.date).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(page.title, style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (page.summary.isNotEmpty()) Text(page.summary, style = MaterialTheme.typography.bodyMedium, maxLines = 5, overflow = TextOverflow.Ellipsis)
+            Text(page.sources.joinToString(", "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+        }
+    }
 }
 
 @Composable

@@ -13,7 +13,31 @@ class NameSearchTest {
         assertTrue(NameSearch.isName(" Zoë  Müller "))
         assertFalse(NameSearch.isName("zoe_mueller "))
         assertEquals(listOf("zoemuller", "zoe.muller"), NameSearch.usernames("Zoë Müller").take(2))
-        assertEquals(emptyList(), NameSearch.usernames("محمد علي"))
+        assertTrue(NameSearch.isName("نصر"))
+        assertEquals(listOf("jose"), NameSearch.usernames("José"))
+        assertEquals(emptyList(), NameSearch.usernames("王小明")) // needs the transliterator of Android
+    }
+
+    @Test
+    fun `writes names from other alphabets in Latin letters`() {
+        fun check(name: String, vararg expected: String) {
+            val made = NameSearch.usernames(name)
+            println("$name $made")
+            for (e in expected) assertTrue(e in made, "$e is missing for $name: $made")
+            assertTrue(made.size <= 20)
+        }
+        check("نصر الزيادنه", "nasralziadna", "nasrelziadna", "naserelziadna", "naser.elziadna", "nasser.alziadna")
+        check("نصر الزيادنة", "naserelziadna")
+        check("נסר אלזיאדנה", "nasralziadna", "naserelziadna", "naser.elziadna")
+        check("محمد علي", "mohammadali", "mohammed.ali")
+        check("عبد الله خلدون", "abdullahkhaldun")
+        check("عبد الرحمن حسن", "abdulrahmanhasan")
+        check("محمود درويش", "mahmouddarwish", "mahmoud.darwish")
+        check("سامي طويل", "samitawil", "samitaweel")
+        check("דוד כהן", "davidcohen", "david.kohen")
+        check("Сергей Иванов", "sergeyivanov", "sergeiivanov")
+        check("نصر", "nasr", "naser", "nasser")
+        check("Łukasz Größe", "lukaszgrosse")
     }
 
     @Test

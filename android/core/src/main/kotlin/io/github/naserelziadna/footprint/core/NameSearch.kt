@@ -2,6 +2,7 @@ package io.github.naserelziadna.footprint.core
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -37,7 +38,13 @@ class NameSearch(private val prober: Prober) {
         },
     )
 
+    /** Searches for the name as it was typed and, when it is in another alphabet, for its usual Latin spellings. */
     suspend fun search(name: String): People = coroutineScope {
+        val answers = writings(name).map { async { searchOne(it) } }.awaitAll()
+        People(answers.flatMap { it.found }.distinctBy { it.url }, answers.flatMap { it.failed }.distinct())
+    }
+
+    private suspend fun searchOne(name: String): People = coroutineScope {
         val words = words(name)
         val query = URLEncoder.encode(name.trim(), "UTF-8")
         val answers = sources.map { source ->
@@ -67,15 +74,42 @@ class NameSearch(private val prober: Prober) {
         private val separators = Regex("""[^\p{L}\p{N}]+""")
 
         private fun words(name: String) =
-            separators.split(marks.replace(Normalizer.normalize(name, Normalizer.Form.NFD), "").lowercase()).filter { it.isNotEmpty() }
+            separators.split(Romanizer.fold(marks.replace(Normalizer.normalize(name, Normalizer.Form.NFD), "").lowercase())).filter { it.isNotEmpty() }
 
-        /** Someone's name rather than a username: at least two words. */
-        fun isName(input: String) = input.trim().any { it.isWhitespace() } && words(input).size >= 2
+        /** Someone's name rather than a username: at least two words, or letters that usernames cannot have. */
+        fun isName(input: String): Boolean {
+            val words = words(input)
+            return words.size >= 2 && input.trim().any { it.isWhitespace() } || words.isNotEmpty() && input.any { it.isLetter() && it.code > 127 }
+        }
 
-        /** The usual ways to turn this name into a username; empty when the name has no Latin letters. */
+        /** The name as typed and, when it is in another alphabet, its most likely Latin spellings. */
+        fun writings(name: String): List<String> = listOf(name) + latinNames(name)
+
+        /** Whether [text] contains every word of the name, also when a part is split as in "Al-Ziadna". */
+        fun mentions(text: String, name: String): Boolean {
+            val there = words(text)
+            val joined = there.zipWithNext { a, b -> a + b }
+            return words(name).all { it in there || it in joined }
+        }
+
+        /** The most likely Latin spellings of a name in another alphabet. */
+        private fun latinNames(name: String): List<String> {
+            if (words(name).all { word -> word.all { it.code < 128 } }) return emptyList()
+            val spelled = spelled(name)
+            if (spelled.isEmpty()) return emptyList()
+            return (0..1).map { i -> spelled.joinToString(" ") { it.getOrElse(i) { _ -> it[0] } } }.distinct()
+        }
+
+        /** The Latin spellings of each word. */
+        private fun spelled(name: String) = Romanizer.join(words(name)).map(Romanizer::spellings).filter { it.isNotEmpty() }
+
+        /** The usual ways to turn this name into a username; empty when it cannot be written in Latin letters. */
         fun usernames(name: String): List<String> {
-            val latin = words(name).map { word -> word.filter { it in 'a'..'z' || it in '0'..'9' } }.filter { it.isNotEmpty() }
-            if (latin.size < 2) return emptyList()
+            val spelled = spelled(name)
+            if (spelled.isEmpty()) return emptyList()
+            if (spelled.size == 1) return spelled[0].filter(Username::isValid)
+            if (spelled.any { it.size > 1 }) return severalSpellings(spelled.first(), spelled.last())
+            val latin = spelled.map { it[0] }
             val first = latin.first()
             val last = latin.last()
             val separators = listOf("", ".", "_", "-")
@@ -87,6 +121,18 @@ class NameSearch(private val prober: Prober) {
                 separators.take(3).forEach { add(first + it + last.take(1)) }
                 add(last + first.take(1))
             }.distinct().filter(Username::isValid)
+        }
+
+        /** Fewer formats for each spelling, so that a search stays about as long as for one spelling. */
+        private fun severalSpellings(first: List<String>, last: List<String>): List<String> {
+            val pairs = first.indices.flatMap { a -> last.indices.map { b -> a to b } }.sortedBy { (a, b) -> a + b }.map { (a, b) -> first[a] to last[b] }
+            return buildList {
+                pairs.take(8).forEach { (a, b) -> add(a + b) }
+                pairs.take(5).forEach { (a, b) -> add("$a.$b") }
+                pairs.take(4).forEach { (a, b) -> add("${a}_$b") }
+                pairs.take(2).forEach { (a, b) -> add(b + a) }
+                last.take(2).forEach { add(first[0].take(1) + it) }
+            }.distinct().filter(Username::isValid).take(20)
         }
     }
 }

@@ -26,6 +26,9 @@ import io.github.naserelziadna.footprint.core.Settings
 import io.github.naserelziadna.footprint.core.SettingsStore
 import io.github.naserelziadna.footprint.core.SiteResult
 import io.github.naserelziadna.footprint.core.Username
+import io.github.naserelziadna.footprint.core.WebPage
+import io.github.naserelziadna.footprint.core.WebPages
+import io.github.naserelziadna.footprint.core.WebSearch
 import io.github.naserelziadna.footprint.core.engines.DatasetEngine
 import io.github.naserelziadna.footprint.core.engines.EngineInfo
 import io.github.naserelziadna.footprint.core.engines.SiteDefinition
@@ -90,6 +93,10 @@ data class SearchState(
     fun count(status: CheckStatus) = rows[status]?.size ?: 0
     val hasResults get() = rows.isNotEmpty()
 }
+
+/** Pages that mention a person's name. */
+@Immutable
+data class WebState(val name: String = "", val running: Boolean = false, val pages: List<WebPage> = emptyList(), val failed: List<String> = emptyList())
 
 /** Accounts found by a person's name. */
 @Immutable
@@ -233,7 +240,7 @@ class AppState(private val context: Context) {
     }
 
     private suspend fun runSearch(username: String, usernames: List<String>, chosen: Selection) {
-        val set = ResultSet(username).also { results = it }
+        val set = ResultSet(usernames.singleOrNull() ?: username).also { results = it }
         report = null
         val started = Instant.now()
         val startedNanos = System.nanoTime()
@@ -263,7 +270,7 @@ class AppState(private val context: Context) {
             HttpProber(_settings.value).use { prober ->
                 val options = SearchOptions(chosen.engines, chosen.categories, chosen.includeNsfw, chosen.knownOnly)
                 val runner = SearchRunner(registry, store, _settings.value, prober)
-                (if (usernames.size > 1) runner.runAll(usernames, options) else runner.run(username, options)).collect { event ->
+                (if (usernames.size > 1) runner.runAll(usernames, options) else runner.run(usernames[0], options)).collect { event ->
                     when (event) {
                         is SearchEvent.Started -> {
                             total = event.total
@@ -383,9 +390,25 @@ class AppState(private val context: Context) {
     val people: StateFlow<PeopleState> = _people.asStateFlow()
     private var peopleJob: Job? = null
 
+    private val _web = MutableStateFlow(WebState())
+    val web: StateFlow<WebState> = _web.asStateFlow()
+    private var webJob: Job? = null
+
     private fun searchName(name: String) {
         peopleJob?.cancel()
         _people.value = PeopleState(name.trim(), running = true)
+        webJob?.cancel()
+        _web.value = WebState(name.trim(), running = true)
+        webJob = scope.launch {
+            val answer = try {
+                HttpProber(_settings.value).use { WebSearch(it).search(name) }
+            } catch (e: IllegalArgumentException) { // unusable proxy
+                AppLog.w("web search failed", e)
+                WebPages(emptyList(), listOf("Web search"))
+            }
+            AppLog.i("web search: ${answer.found.flatMap { it.sources }.groupingBy { it }.eachCount()}, failed=${answer.failed}")
+            _web.update { it.copy(running = false, pages = answer.found, failed = answer.failed) }
+        }
         peopleJob = scope.launch {
             val answer = try {
                 HttpProber(_settings.value).use { NameSearch(it).search(name) }
