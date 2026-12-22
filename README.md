@@ -110,6 +110,24 @@ dotnet run --project src/Footprint.Cli -- catalog      # the tool list and what 
 dotnet run --project src/Footprint.Cli -- update       # re-download all databases
 ```
 
+## Android app (Kotlin)
+
+`android/` holds a native Android version (Android 8.0+), written entirely in Kotlin with Jetpack Compose. Its `core`
+module is a Kotlin port of `Footprint.Core`: the same 21 engines, detection rules, control check, merging, reports and
+history format. A search keeps running, with a progress notification, while you use other apps.
+
+You need JDK 17 or newer and the Android SDK (API 36).
+
+```bash
+cd android
+./gradlew :core:test             # unit tests (no network needed)
+./gradlew :app:assembleDebug     # app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:assembleRelease   # signed when android/keystore.properties exists
+```
+
+`keystore.properties` contains `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Keep the keystore safe and out
+of git: Android only installs an update that is signed with the same key.
+
 ## Project layout
 
 ```
@@ -119,6 +137,8 @@ src/Footprint.Core     engines, search runner, merging, reports, catalog (net10.
 src/Footprint.App      WPF desktop app (MVVM with CommunityToolkit.Mvvm)
 src/Footprint.Cli      command-line front end
 tests/                 xUnit tests with a fake HTTP handler
+android/core           Kotlin port of Footprint.Core (plain JVM module, unit tested)
+android/app            Android app (Jetpack Compose)
 ```
 
 To add an engine, implement `ISiteEngine`, or subclass `DatasetEngine` for a downloadable database. Compile each
