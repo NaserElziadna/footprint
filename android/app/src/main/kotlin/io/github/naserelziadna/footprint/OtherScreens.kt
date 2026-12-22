@@ -227,6 +227,21 @@ fun SettingsScreen(state: AppState) {
             ) { Text("Save") }
         }
         HorizontalDivider(Modifier.padding(top = 16.dp))
+        Title("Log")
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Muted(
+                "Records searches, every site check, errors and crashes, on this device only until you share it. " +
+                    "The searched username is masked.",
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { context.shareLog(state) }) { Text("Share log") }
+                TextButton(onClick = {
+                    AppLog.clear()
+                    context.toast("Log cleared")
+                }) { Text("Clear") }
+            }
+        }
+        HorizontalDivider(Modifier.padding(top = 16.dp))
         About()
     }
 }

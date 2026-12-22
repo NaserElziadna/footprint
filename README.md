@@ -116,6 +116,12 @@ dotnet run --project src/Footprint.Cli -- update       # re-download all databas
 module is a Kotlin port of `Footprint.Core`: the same 21 engines, detection rules, control check, merging, reports and
 history format. A search keeps running, with a progress notification, while you use other apps.
 
+It can also search by image: choose a photo or paste an image link, and see where it appears on Google Lens, Yandex Images
+or TinEye. The photo is shrunk, stripped of its metadata and sent only to the site you tap.
+
+The app logs what it does on the phone. Settings > Log > Share log sends that log as a text file, with usernames you
+searched for masked.
+
 You need JDK 17 or newer and the Android SDK (API 36).
 
 ```bash

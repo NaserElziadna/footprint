@@ -48,12 +48,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -103,6 +105,14 @@ fun SearchScreen(state: AppState, username: String, onUsername: (String) -> Unit
     val rows = remember(search.rows, filter, filterText) {
         search.rows[filter].orEmpty().filter {
             filterText.isBlank() || listOf(it.site, it.category, it.url).any { s -> s.contains(filterText.trim(), ignoreCase = true) }
+        }
+    }
+
+    // A lazy list stays anchored to its first item, which would hide better matches that arrive above it.
+    // Someone who has not scrolled wants to see the top.
+    SideEffect {
+        Snapshot.withoutReadObservation {
+            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) listState.requestScrollToItem(0)
         }
     }
 

@@ -2,6 +2,7 @@ package io.github.naserelziadna.footprint
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.core.content.ContextCompat
 import io.github.naserelziadna.footprint.core.Catalog
@@ -20,6 +21,7 @@ import io.github.naserelziadna.footprint.core.SearchReport
 import io.github.naserelziadna.footprint.core.SearchRunner
 import io.github.naserelziadna.footprint.core.Settings
 import io.github.naserelziadna.footprint.core.SettingsStore
+import io.github.naserelziadna.footprint.core.SiteResult
 import io.github.naserelziadna.footprint.core.Username
 import io.github.naserelziadna.footprint.core.engines.DatasetEngine
 import io.github.naserelziadna.footprint.core.engines.EngineInfo
@@ -37,6 +39,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
@@ -76,6 +79,10 @@ data class SearchState(
 
 @Immutable
 data class EngineRow(val info: EngineInfo, val sites: Int? = null, val updated: Long? = null, val status: String = "")
+
+/** The photo chosen for the image search. */
+@Immutable
+data class ImageState(val picture: Picture? = null, val loading: Boolean = false, val error: String? = null)
 
 /** What the next search will use. */
 @Immutable
@@ -137,6 +144,8 @@ class AppState(private val context: Context) {
         if (!Username.isValid(username)) return SearchRunner.INVALID_USERNAME
         val chosen = selection.value
         if (chosen.engines.isEmpty()) return "Select at least one engine."
+        AppLog.mask(username)
+        AppLog.i("search: ${username.length} characters, engines=${chosen.engines}, categories=${chosen.categories}, adult=${chosen.includeNsfw}, ${AppLog.describe(settings.value)}")
         _search.value = SearchState(username, running = true, message = "Loading site databases…")
         // A foreground service keeps the process (and its network access) alive while the user looks at other apps.
         ContextCompat.startForegroundService(context, Intent(context, SearchService::class.java))
@@ -145,6 +154,7 @@ class AppState(private val context: Context) {
     }
 
     fun stopSearch() {
+        AppLog.i("stop requested")
         searchJob?.cancel()
     }
 
@@ -176,9 +186,18 @@ class AppState(private val context: Context) {
                 val options = SearchOptions(chosen.engines, chosen.categories, chosen.includeNsfw)
                 SearchRunner(registry, store, _settings.value, prober).run(username, options).collect { event ->
                     when (event) {
-                        is SearchEvent.Started -> total = event.sitesPerEngine.values.sum()
-                        is SearchEvent.Checked -> set.add(event.result)
-                        is SearchEvent.EngineFailed -> failed += event.engine
+                        is SearchEvent.Started -> {
+                            total = event.sitesPerEngine.values.sum()
+                            AppLog.i("databases ready after ${(System.nanoTime() - startedNanos) / 1_000_000} ms: ${event.sitesPerEngine}")
+                        }
+                        is SearchEvent.Checked -> {
+                            set.add(event.result)
+                            log(event.result)
+                        }
+                        is SearchEvent.EngineFailed -> {
+                            failed += event.engine
+                            AppLog.w("engine ${event.engine} failed: ${event.error}")
+                        }
                     }
                 }
             }
@@ -186,6 +205,7 @@ class AppState(private val context: Context) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            AppLog.w("search failed", e)
             outcome = "Search failed: ${e.message ?: e.javaClass.simpleName}"
         } finally {
             withContext(NonCancellable) {
@@ -201,16 +221,24 @@ class AppState(private val context: Context) {
                 }
                 if (failed.isNotEmpty()) message += " Not available: ${failed.joinToString(", ")}."
                 if (set.raw.isNotEmpty()) record(finished)
+                AppLog.i("search ended: $message ${CheckStatus.entries.associateWith { set.count(it) }}, heap ${usedMemory()} MB")
                 publish(false, message)
             }
         }
     }
 
+    private fun log(r: SiteResult) = AppLog.i(
+        "check ${r.engine}/${r.site}: ${r.status} http=${r.httpStatus ?: "-"} ${r.elapsedMs ?: "-"}ms ${r.detail}",
+    )
+
+    private fun usedMemory() = Runtime.getRuntime().run { (totalMemory() - freeMemory()) / (1024 * 1024) }
+
     private suspend fun record(finished: SearchReport) = withContext(Dispatchers.IO) {
         try {
             val entry = historyStore.save(finished)
             _history.update { listOf(entry) + it }
-        } catch (_: IOException) {
+        } catch (e: IOException) {
+            AppLog.w("could not save history", e)
             // History is a convenience; a failed save must not hide the results.
         }
     }
@@ -242,12 +270,40 @@ class AppState(private val context: Context) {
                     engine.load(store).filter { !it.nsfw }.mapTo(found) { it.category.lowercase() }
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    AppLog.w("categories of ${engine.info.id} not available: $e")
                     // Offline or a broken database: show what is available.
                 }
             }
             _categories.value = found.toList()
         }
+    }
+
+    // ---- image search ----
+
+    private val _image = MutableStateFlow(ImageState())
+    val image: StateFlow<ImageState> = _image.asStateFlow()
+
+    /** What the result page should show; too big to travel in an intent. */
+    @Volatile var imageQuery: ImageQuery? = null
+
+    fun loadImage(uri: Uri) {
+        _image.value = ImageState(loading = true)
+        scope.launch(Dispatchers.IO) {
+            _image.value = try {
+                val picture = context.contentResolver.loadPicture(uri)
+                AppLog.i("photo loaded: ${picture.preview.width}x${picture.preview.height}, ${picture.jpeg.size} bytes")
+                ImageState(picture)
+            } catch (e: Exception) { // unreadable file, or the app that owns it failed
+                AppLog.w("photo could not be loaded", e)
+                ImageState(error = "This photo could not be opened.")
+            }
+        }
+    }
+
+    fun clearImage() {
+        _image.value = ImageState()
+        imageQuery = null
     }
 
     // ---- export ----
@@ -314,6 +370,7 @@ class AppState(private val context: Context) {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) { // offline, or an upstream database changed its format
+                        AppLog.w("engine $id could not be loaded", e)
                         setEngine(id) { it.copy(status = e.message ?: "Unavailable") }
                     }
                 }
@@ -323,14 +380,31 @@ class AppState(private val context: Context) {
         }
     }
 
+    // ---- log ----
+
+    /** Prepares the log file on a background thread; null when it could not be written. */
+    fun logReport(done: (File?) -> Unit) {
+        scope.launch(Dispatchers.IO) {
+            val file = try {
+                AppLog.report(context, _settings.value)
+            } catch (e: Exception) {
+                AppLog.w("could not build the log report", e)
+                null
+            }
+            withContext(Dispatchers.Main) { done(file) }
+        }
+    }
+
     // ---- settings ----
 
     fun saveSettings(new: Settings) {
         _settings.value = new
+        AppLog.i("settings changed: ${AppLog.describe(new)}")
         scope.launch(Dispatchers.IO) {
             try {
                 settingsStore.save(new)
-            } catch (_: IOException) {
+            } catch (e: IOException) {
+                AppLog.w("could not save settings", e)
                 // Still applies until the app is closed.
             }
         }

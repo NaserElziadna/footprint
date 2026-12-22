@@ -58,6 +58,7 @@ class SearchService : Service() {
 
     /** Android 15+ limits how long a data-sync service may run. */
     override fun onTimeout(startId: Int, fgsType: Int) {
+        AppLog.w("Android ended the background time limit")
         appState.stopSearch()
         stopSelf()
     }
