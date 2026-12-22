@@ -72,11 +72,21 @@ class NameSearch(private val prober: Prober) {
         /** Someone's name rather than a username: at least two words. */
         fun isName(input: String) = input.trim().any { it.isWhitespace() } && words(input).size >= 2
 
-        /** Usernames that a person with this name might have picked; empty when the name has no Latin letters. */
-        fun usernames(name: String, max: Int = 12): List<String> {
+        /** The usual ways to turn this name into a username; empty when the name has no Latin letters. */
+        fun usernames(name: String): List<String> {
             val latin = words(name).map { word -> word.filter { it in 'a'..'z' || it in '0'..'9' } }.filter { it.isNotEmpty() }
             if (latin.size < 2) return emptyList()
-            return (listOf(latin.joinToString(""), latin.joinToString(".")) + Variations.of(latin.joinToString("."), max * 2)).distinct().filter(Username::isValid).take(max)
+            val first = latin.first()
+            val last = latin.last()
+            val separators = listOf("", ".", "_", "-")
+            return buildList {
+                separators.forEach { add(first + it + last) }
+                if (latin.size > 2) separators.forEach { add(latin.joinToString(it)) }
+                separators.forEach { add(last + it + first) }
+                separators.take(3).forEach { add(first.take(1) + it + last) }
+                separators.take(3).forEach { add(first + it + last.take(1)) }
+                add(last + first.take(1))
+            }.distinct().filter(Username::isValid)
         }
     }
 }

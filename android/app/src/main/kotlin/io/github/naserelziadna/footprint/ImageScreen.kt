@@ -98,7 +98,7 @@ fun ImageScreen(state: AppState) {
         item(key = "input") {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (picture == null) {
-                    Text("Find a picture or a face", style = MaterialTheme.typography.titleLarge)
+                    Text("Find a picture", style = MaterialTheme.typography.titleLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = ::choose, Modifier.weight(1f).height(48.dp), enabled = !search.loading) { Text("Choose photo") }
                         FilledTonalButton(
@@ -151,7 +151,7 @@ fun ImageScreen(state: AppState) {
                 }
                 Text(
                     "The picture is sent to the services selected here. Location and camera data are removed first. " +
-                        "Faces work best on Yandex and Google Lens. A similar face does not prove who someone is.",
+                        "This finds copies and similar pictures. It does not recognise people.",
                     style = MaterialTheme.typography.bodySmall, color = muted,
                 )
             }

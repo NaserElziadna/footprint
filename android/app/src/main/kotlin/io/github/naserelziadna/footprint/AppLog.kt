@@ -55,8 +55,8 @@ object AppLog {
     }
 
     /** Replaces [username] with `<user>` in everything logged from now on. */
-    fun mask(username: String) {
-        secret = Regex(Regex.escape(username), RegexOption.IGNORE_CASE)
+    fun mask(names: List<String>) {
+        secret = Regex(names.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }, RegexOption.IGNORE_CASE)
     }
 
     fun i(message: String) = write("I", message)

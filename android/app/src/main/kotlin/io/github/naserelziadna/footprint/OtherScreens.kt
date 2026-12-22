@@ -88,7 +88,7 @@ fun HistoryScreen(state: AppState, onOpened: (String) -> Unit) {
                 ) {
                     Avatar(null, entry.username, 44.dp)
                     Column(Modifier.weight(1f)) {
-                        Text("@${entry.username}", style = MaterialTheme.typography.titleMedium)
+                        Text(shownName(entry.username), style = MaterialTheme.typography.titleMedium)
                         Muted("${entry.found} found · ${format(entry.started)}")
                     }
                     IconButton(onClick = { state.deleteHistory(entry) }) {

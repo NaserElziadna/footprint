@@ -17,6 +17,35 @@ class NameSearchTest {
     }
 
     @Test
+    fun `makes every usual username from a name`() {
+        val made = NameSearch.usernames("Jane van Doe")
+        for (u in listOf("janedoe", "jane.doe", "jane_doe", "jane-doe", "janevandoe", "doejane", "doe_jane", "jdoe", "j.doe", "janed", "doej")) assertTrue(u in made, u)
+        assertEquals(made.distinct(), made)
+    }
+
+    @Test
+    fun `checks all usernames without crowding a network`() {
+        fun site(id: String, host: String, map: ((String) -> String)? = null) = io.github.naserelziadna.footprint.core.engines.SiteDefinition(
+            engine = id, name = id, mapUsername = map, profileUrl = { "https://$host/$it" }, buildRequest = { ProbeRequest("https://$host/$it") }, evaluate = { _, _ -> CheckStatus.Found },
+        )
+        val sites = listOf(site("a", "instagram.com"), site("b", "instagram.com"), site("c", "instagram.com"), site("d", "reddit.com") { it.replace(".", "") }, site("e", "other.example"))
+        val plan = SearchRunner.plan(sites, listOf("janedoe", "jane.doe")).map { it.first.engine + ":" + it.second }
+        assertEquals(listOf("a:janedoe", "d:janedoe", "a:jane.doe", "b:janedoe", "b:jane.doe"), plan)
+
+        val set = ResultSet("Jane Doe")
+        for (u in listOf("janedoe", "jane.doe")) for (e in listOf("a", "b")) set.add(SiteResult(e, "Instagram", "https://instagram.com/$u", CheckStatus.Found, username = u))
+        assertEquals(listOf("janedoe", "jane.doe"), set.sites.map { it.username })
+    }
+
+    @Test
+    fun `a search by name is saved and opened again`() {
+        val store = HistoryStore(kotlin.io.path.createTempDirectory().toFile())
+        val saved = store.save(SearchReport("Jane / Doe_x", results = listOf(SiteResult("a", "X", "https://x.com/jd", CheckStatus.Found, username = "jd"))))
+        assertEquals(saved.file, store.list().single().file)
+        assertEquals("Jane / Doe_x", store.load(store.list().single())?.username)
+    }
+
+    @Test
     fun `keeps accounts whose name matches and reports sources that failed`() {
         val people = runBlocking {
             NameSearch { r ->

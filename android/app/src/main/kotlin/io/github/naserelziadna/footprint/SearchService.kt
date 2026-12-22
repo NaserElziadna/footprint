@@ -70,7 +70,7 @@ class SearchService : Service() {
 
     private fun notification(state: SearchState) = NotificationCompat.Builder(this, CHANNEL)
         .setSmallIcon(R.drawable.ic_notification)
-        .setContentTitle("Searching @${state.username}")
+        .setContentTitle("Searching ${shownName(state.username)}")
         .setContentText("${state.count(CheckStatus.Found)} found · ${state.message}")
         .setProgress(state.total, state.checks, state.total == 0)
         .setOngoing(true)

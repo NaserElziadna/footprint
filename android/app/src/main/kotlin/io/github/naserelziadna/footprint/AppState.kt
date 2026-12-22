@@ -72,6 +72,8 @@ data class SiteRow(
     val picture: String? = null,
     /** Position in the list of well-known networks; null for other sites. */
     val knownRank: Int? = null,
+    /** Set when the search covers several usernames. */
+    val username: String? = null,
 )
 
 @Immutable
@@ -89,14 +91,13 @@ data class SearchState(
     val hasResults get() = rows.isNotEmpty()
 }
 
-/** Accounts found by a person's name, and usernames worth trying. */
+/** Accounts found by a person's name. */
 @Immutable
 data class PeopleState(
     val name: String = "",
     val running: Boolean = false,
     val found: List<Person> = emptyList(),
     val failed: List<String> = emptyList(),
-    val usernames: List<String> = emptyList(),
 )
 
 @Immutable
@@ -197,16 +198,22 @@ class AppState(private val context: Context) {
     /** Starts a search; returns an error message when the input is not usable. Call from the main thread. */
     fun startSearch(input: String): String? {
         if (_search.value.running) return null
-        val username = Username.normalize(input)
-        if (!Username.isValid(username)) return SearchRunner.INVALID_USERNAME
+        val isName = NameSearch.isName(input)
+        val username = if (isName) input.trim() else Username.normalize(input)
+        val usernames = if (isName) NameSearch.usernames(input) else listOf(username)
+        AppLog.mask(usernames + username)
+        if (isName) {
+            searchName(input)
+            if (usernames.isEmpty()) return null // not in Latin letters: only people searches can find it
+        }
+        if (!usernames.all(Username::isValid)) return SearchRunner.INVALID_USERNAME
         val chosen = selection.value
         if (chosen.engines.isEmpty()) return "Select at least one engine."
-        AppLog.mask(username)
-        AppLog.i("search: ${username.length} characters, engines=${chosen.engines}, categories=${chosen.categories}, adult=${chosen.includeNsfw}, ${AppLog.describe(settings.value)}")
+        AppLog.i("search: ${usernames.size} usernames, ${username.length} characters, engines=${chosen.engines}, categories=${chosen.categories}, adult=${chosen.includeNsfw}, ${AppLog.describe(settings.value)}")
         _search.value = SearchState(username, running = true, message = "Loading site databases…")
         // A foreground service keeps the process (and its network access) alive while the user looks at other apps.
         ContextCompat.startForegroundService(context, Intent(context, SearchService::class.java))
-        searchJob = scope.launch(resultsDispatcher) { runSearch(username, chosen) }
+        searchJob = scope.launch(resultsDispatcher) { runSearch(username, usernames, chosen) }
         return null
     }
 
@@ -215,7 +222,7 @@ class AppState(private val context: Context) {
         searchJob?.cancel()
     }
 
-    private suspend fun runSearch(username: String, chosen: Selection) {
+    private suspend fun runSearch(username: String, usernames: List<String>, chosen: Selection) {
         val set = ResultSet(username).also { results = it }
         report = null
         val started = Instant.now()
@@ -235,7 +242,8 @@ class AppState(private val context: Context) {
                 delay(400)
                 if (total > 0 && set.raw.size != shown) {
                     shown = set.raw.size
-                    val message = if (shown < known) "Big networks first: %,d of %,d checks".format(Locale.getDefault(), shown, known)
+                    val message = if (usernames.size > 1) "%,d of %,d checks for %d usernames".format(Locale.getDefault(), shown, total, usernames.size)
+                    else if (shown < known) "Big networks first: %,d of %,d checks".format(Locale.getDefault(), shown, known)
                     else "Other sites: %,d of %,d checks".format(Locale.getDefault(), shown - known, total - known)
                     publish(true, message)
                 }
@@ -244,10 +252,11 @@ class AppState(private val context: Context) {
         try {
             HttpProber(_settings.value).use { prober ->
                 val options = SearchOptions(chosen.engines, chosen.categories, chosen.includeNsfw, chosen.knownOnly)
-                SearchRunner(registry, store, _settings.value, prober).run(username, options).collect { event ->
+                val runner = SearchRunner(registry, store, _settings.value, prober)
+                (if (usernames.size > 1) runner.runAll(usernames, options) else runner.run(username, options)).collect { event ->
                     when (event) {
                         is SearchEvent.Started -> {
-                            total = event.sitesPerEngine.values.sum()
+                            total = event.total
                             known = event.known
                             AppLog.i("databases ready after ${(System.nanoTime() - startedNanos) / 1_000_000} ms: ${event.sitesPerEngine}")
                         }
@@ -310,7 +319,8 @@ class AppState(private val context: Context) {
 
     private fun row(s: MergedSite) = SiteRow(
         key = s.key,
-        site = KnownSites.of(s.url)?.takeIf { it.host == s.key }?.name ?: s.site,
+        site = KnownSites.of(s.url)?.takeIf { it.host == s.key.substringBefore(' ') }?.name ?: s.site,
+        username = s.username,
         picture = s.picture,
         knownRank = KnownSites.of(s.url)?.rank,
         url = s.url,
@@ -363,9 +373,9 @@ class AppState(private val context: Context) {
     val people: StateFlow<PeopleState> = _people.asStateFlow()
     private var peopleJob: Job? = null
 
-    fun searchName(name: String) {
+    private fun searchName(name: String) {
         peopleJob?.cancel()
-        _people.value = PeopleState(name.trim(), running = true, usernames = NameSearch.usernames(name))
+        _people.value = PeopleState(name.trim(), running = true)
         peopleJob = scope.launch {
             val answer = try {
                 HttpProber(_settings.value).use { NameSearch(it).search(name) }

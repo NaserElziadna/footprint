@@ -102,7 +102,7 @@ th{font-size:12px;text-transform:uppercase;color:var(--mu)}td.u{word-break:break
             append("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">")
             append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
             append("<title>Footprint report: ${h(report.username)}</title><style>$CSS</style></head><body><main>")
-            append("<h1>@${h(report.username)}</h1>")
+            append("<h1>${h(if (NameSearch.isName(report.username)) report.username else "@" + report.username)}</h1>")
             append("<div class=\"mu\">${set.count(CheckStatus.Found)} accounts found · ${set.sites.size} sites checked · ")
             append("$time · engines: ${h(report.engines.joinToString(", "))}</div>")
             append("<table><thead><tr><th>Site</th><th>Profile</th><th>Category</th><th>Confidence</th><th>Engines</th></tr></thead><tbody>\n")
@@ -134,7 +134,7 @@ class HistoryStore(dataDir: File) {
         dir.mkdirs()
         val found = report.toResultSet().count(CheckStatus.Found)
         // The summary lives in the file name so listing history never has to parse the reports.
-        val file = File(dir, "${stamp.format(report.startedUtc)}_${found}_${report.username}.json")
+        val file = File(dir, "${stamp.format(report.startedUtc)}_${found}_${unsafe.replace(report.username, " ").take(50)}.json")
         file.writeText(AppJson.encodeToString(SearchReport.serializer(), report))
         return Entry(file, report.username, report.startedUtc, found)
     }
@@ -167,6 +167,8 @@ class HistoryStore(dataDir: File) {
     }
 
     private companion object {
+        /** A person's name can contain anything, unlike a username. */
+        val unsafe = Regex("""[/\\\\:*?"<>|\p{Cntrl}]""")
         val stamp: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneOffset.UTC)
     }
 }

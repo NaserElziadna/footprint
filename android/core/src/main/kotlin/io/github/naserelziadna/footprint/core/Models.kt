@@ -36,6 +36,8 @@ data class SiteResult(
     val profile: Map<String, String> = emptyMap(),
     /** Address of the profile picture. */
     val picture: String? = null,
+    /** The checked username, when one search covers several. */
+    val username: String? = null,
 )
 
 object Username {

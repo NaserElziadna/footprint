@@ -12,6 +12,8 @@ class MergedSite(val key: String, first: SiteResult) {
         private set
     var category = first.category
         private set
+    /** Set when the search covers several usernames. */
+    val username = first.username
     val byEngine = LinkedHashMap<String, SiteResult>()
     val profile = LinkedHashMap<String, String>()
     var picture: String? = null
@@ -64,7 +66,8 @@ class ResultSet(private val username: String? = null) {
     /** Adds a result and returns the merged site it belongs to. */
     fun add(r: SiteResult): MergedSite {
         rawResults += r
-        val key = SiteKey.of(r, username)
+        val site = SiteKey.of(r, r.username ?: username)
+        val key = if (r.username == null) site else "$site ${r.username}"
         return merged.getOrPut(key) { MergedSite(key, r) }.also { it.add(r) }
     }
 

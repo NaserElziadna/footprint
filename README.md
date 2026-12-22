@@ -117,8 +117,8 @@ module is a Kotlin port of `Footprint.Core`: the same 21 engines, detection rule
 history format. A search keeps running, with a progress notification, while you use other apps.
 
 A search checks about 150 well-known networks first (`KnownSites.kt`), then everything else, and shows the profile
-pictures it finds. Type a full name instead of a username to search Bluesky, Mastodon and GitHub for people and to get
-likely usernames.
+pictures it finds. Type a full name instead of a username to check every usual username format of it on those
+networks at once, and to search Bluesky, Mastodon and GitHub for people with that name.
 
 Tap an engine to browse all of its site rules, and set how many sites a search checks per engine, up to all of them.
 

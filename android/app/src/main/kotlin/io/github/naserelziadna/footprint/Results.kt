@@ -54,6 +54,9 @@ import io.github.naserelziadna.footprint.core.CheckStatus
 import io.github.naserelziadna.footprint.core.NameSearch
 import io.github.naserelziadna.footprint.core.Person
 
+/** A username gets its "@"; a person's name stays as it is. */
+fun shownName(name: String) = if (NameSearch.isName(name)) name else "@$name"
+
 /** A picture, with the first letter of [name] behind it until it loads or when there is none. */
 @Composable
 fun Avatar(picture: String?, name: String, size: Dp, shape: Shape = CircleShape) = Box(Modifier.size(size)) { Tile(picture, name, shape, size.value * 0.42f) }
@@ -78,7 +81,7 @@ fun Summary(search: SearchState, pictures: Int) {
     val found = search.rows[CheckStatus.Found].orEmpty()
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("@${search.username}", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(shownName(search.username), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(Modifier.fillMaxWidth()) {
                 for ((count, label) in listOf(found.size to "accounts", found.count { it.knownRank != null } to "on big networks", pictures to "photos")) {
                     Column(Modifier.weight(1f)) {
@@ -92,6 +95,9 @@ fun Summary(search: SearchState, pictures: Int) {
                 else LinearProgressIndicator({ search.checks.toFloat() / search.total }, Modifier.fillMaxWidth())
             }
             Text(search.message, style = MaterialTheme.typography.bodySmall)
+            if (NameSearch.isName(search.username)) Text(
+                "Usernames made from this name. An account can belong to someone else.", style = MaterialTheme.typography.bodySmall,
+            )
         }
     }
 }
@@ -124,7 +130,7 @@ fun PhotoRow(rows: List<SiteRow>, onOpen: (SiteRow) -> Unit) = Row(horizontalArr
 @Composable
 fun SiteCard(row: SiteRow, onClick: () -> Unit) = AccountCard(
     picture = row.picture, title = row.site,
-    subtitle = row.profile.firstOrNull { it.first == "name" }?.second ?: row.url.substringAfter("://").removePrefix("www."),
+    subtitle = (row.username?.let { "@$it · " } ?: "") + (row.profile.firstOrNull { it.first == "name" }?.second ?: row.url.substringAfter("://").removePrefix("www.")),
     detail = row.profile.firstOrNull { it.first == "bio" }?.second, onClick = onClick,
 ) {
     if (row.status == CheckStatus.Found) Confidence(row.confidence)
@@ -205,28 +211,38 @@ fun Welcome(state: AppState, onPick: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Where is this name in use?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         Text(
-            "Type a username to check the big social networks first, then thousands of other sites. Type a full name to find people and likely usernames.",
+            "Type a username to check the big social networks first, then thousands of other sites. Type a full name to check every usual username format of it.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (recent.isNotEmpty()) {
             Text("Recent", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { recent.forEach { SuggestionChip(onClick = { onPick(it) }, label = { Text("@$it") }) } }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { recent.forEach { SuggestionChip(onClick = { onPick(it) }, label = { Text(shownName(it)) }) } }
         }
     }
 }
 
-/** What the list shows while a person's name is typed. [people] is null until this name was searched. */
 @OptIn(ExperimentalLayoutApi::class)
-fun LazyListScope.nameResults(people: PeopleState?, name: String, onPick: (String) -> Unit) {
+@Composable
+fun NameFormats(name: String, searched: Boolean, onPick: (String) -> Unit) {
     val usernames = NameSearch.usernames(name)
-    if (usernames.isNotEmpty()) item(key = "usernames") {
-        Column {
-            Text("Likely usernames", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text("Tap one to check it everywhere.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { usernames.forEach { SuggestionChip(onClick = { onPick(it) }, label = { Text(it) }) } }
-        }
+    Column {
+        Text(
+            if (usernames.isEmpty()) "No usernames for this name" else "${usernames.size} username formats",
+            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            when {
+                usernames.isEmpty() -> "Write it in Latin letters to check usernames too. Search looks for people with this name."
+                searched -> "All checked on the big networks. Tap one to check it on every site."
+                else -> "Search checks all of them on the big networks. Tap one to check only that one, on every site."
+            },
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { usernames.forEach { SuggestionChip(onClick = { onPick(it) }, label = { Text(it) }) } }
     }
-    if (people == null) return
+}
+
+fun LazyListScope.peopleResults(people: PeopleState) {
     if (people.running) item(key = "asking") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
     else item(key = "people") {
         Column {

@@ -87,21 +87,26 @@ fun SearchScreen(state: AppState, username: String, onUsername: (String) -> Unit
     val selection by state.selection.collectAsState()
     var filter by rememberSaveable { mutableStateOf(CheckStatus.Found) }
     var photos by rememberSaveable { mutableStateOf(false) }
+    var showPeople by rememberSaveable { mutableStateOf(false) }
     var filterText by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var showOptions by rememberSaveable { mutableStateOf(false) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     val isName = NameSearch.isName(username)
+    /** The people found for the name in the field, if it was searched. */
+    val namesakes = people.takeIf { isName && it.name == username.trim() }
+    /** While a new name is typed, the results of the last search would only confuse. */
+    val visible = !isName || search.username == username.trim()
 
     fun start(name: String) {
         if (search.running || name.isBlank()) return
         focus.clearFocus()
-        if (NameSearch.isName(name)) return state.searchName(name)
         error = state.startSearch(name)
         if (error != null) return
         filter = CheckStatus.Found
         photos = false
+        showPeople = false
         filterText = ""
         // Only affects the progress notification; the search runs either way.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -114,7 +119,7 @@ fun SearchScreen(state: AppState, username: String, onUsername: (String) -> Unit
     }
 
     val listState = rememberLazyListState()
-    LaunchedEffect(filter, photos, search.username) { listState.scrollToItem(0) }
+    LaunchedEffect(filter, photos, showPeople, search.username) { listState.scrollToItem(0) }
 
     val rows = remember(search.rows, filter, photos, filterText) {
         search.rows[filter].orEmpty().filter {
@@ -177,22 +182,33 @@ fun SearchScreen(state: AppState, username: String, onUsername: (String) -> Unit
             Modifier.weight(1f).fillMaxWidth(), state = listState,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (isName) {
-                nameResults(people.takeIf { it.name == username.trim() }, username, ::pick)
+            if (!visible) {
+                item(key = "formats") { NameFormats(username, searched = false, ::pick) }
+                if (namesakes != null) peopleResults(namesakes)
                 return@LazyColumn
             }
             if (search.hasResults || search.running) item(key = "summary") { Summary(search, withPicture.size) }
             if (search.hasResults) {
-                if (withPicture.isNotEmpty() && !photos) item(key = "pictures") { PictureStrip(withPicture) { opened = it.key } }
+                if (withPicture.isNotEmpty() && !photos && !showPeople) item(key = "pictures") { PictureStrip(withPicture) { opened = it.key } }
                 item(key = "tabs") {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         filters.forEach {
-                            FilterChip(selected = filter == it && !photos, onClick = { filter = it; photos = false }, label = { Text("${it.label} ${search.count(it)}") })
+                            FilterChip(selected = filter == it && !photos && !showPeople, onClick = { filter = it; photos = false; showPeople = false }, label = { Text("${it.label} ${search.count(it)}") })
                             if (it == CheckStatus.Found && withPicture.isNotEmpty()) {
-                                FilterChip(photos, onClick = { filter = CheckStatus.Found; photos = true }, label = { Text("Photos ${withPicture.size}") })
+                                FilterChip(
+                                    photos && !showPeople, onClick = { filter = CheckStatus.Found; photos = true; showPeople = false },
+                                    label = { Text("Photos ${withPicture.size}") },
+                                )
+                            }
+                            if (it == CheckStatus.Found && namesakes != null && namesakes.found.isNotEmpty()) {
+                                FilterChip(showPeople, onClick = { showPeople = true }, label = { Text("People ${namesakes.found.size}") })
                             }
                         }
                     }
+                }
+                if (showPeople && namesakes != null) {
+                    peopleResults(namesakes)
+                    return@LazyColumn
                 }
                 if (search.count(filter) > 10 || filterText.isNotEmpty()) item(key = "filter") {
                     OutlinedTextField(
@@ -221,7 +237,7 @@ fun SearchScreen(state: AppState, username: String, onUsername: (String) -> Unit
             }
             if (!search.running) {
                 if (!search.hasResults) item(key = "welcome") { Welcome(state, ::pick) }
-                item(key = "variations") { VariationChips(username, ::pick) }
+                item(key = "variations") { if (isName) NameFormats(username, searched = true, ::pick) else VariationChips(username, ::pick) }
             }
         }
     }
