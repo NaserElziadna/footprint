@@ -370,6 +370,9 @@ private fun About() {
             "Tool list: soxoj/osint-namecheckers-list (MIT). Site databases are downloaded from each project and stay under " +
                 "their own licenses (see Engines). Footprint is MIT licensed.",
         )
+        var showTerms by rememberSaveable { mutableStateOf(false) }
+        TextButton(onClick = { showTerms = true }) { Text("Terms and privacy") }
+        if (showTerms) TermsDialog { showTerms = false }
         TextButton(onClick = { context.openUrl("https://github.com/NaserElziadna/footprint") }) { Text("Source code") }
         Spacer(Modifier.height(16.dp))
     }

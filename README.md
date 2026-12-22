@@ -128,6 +128,11 @@ metadata and sent to every service you leave selected. Google Lens and TinEye on
 run hidden inside the app; if one asks for a robot check, you can complete it there. These services offer no public
 interface for this, so a change on their side can break them until the app is updated.
 
+The app then compares each result with your photo and lists the copies, by site, under *Copies*. It compares whole
+pictures (also resized, cropped or in a screenshot), not faces: another photo of the same person is not a match.
+
+On first start the app shows its terms of use and privacy notice (`Terms.kt`) and asks for agreement.
+
 The app logs what it does on the phone. Settings > Log > Share log sends that log as a text file, with usernames you
 searched for masked.
 

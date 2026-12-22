@@ -3,6 +3,7 @@ package io.github.naserelziadna.footprint
 import android.content.Context
 import android.net.Uri
 import androidx.compose.runtime.Immutable
+import io.github.naserelziadna.footprint.core.CopyFinder
 import io.github.naserelziadna.footprint.core.ImageEngine
 import io.github.naserelziadna.footprint.core.ImageFindings
 import io.github.naserelziadna.footprint.core.ImageSearcher
@@ -20,6 +21,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.io.InterruptedIOException
 
@@ -44,6 +47,8 @@ data class ImageSearchState(
     val services: Map<ImageEngine, ServiceStatus> = emptyMap(),
     val findings: Map<ImageEngine, ImageFindings> = emptyMap(),
     val matches: List<MergedMatch> = emptyList(),
+    /** How many answers are still being compared with the picture. */
+    val comparing: Int = 0,
 ) {
     val running get() = services.values.any { it == ServiceStatus.Searching }
     val labels get() = findings.values.flatMap { it.labels }.distinct()
@@ -64,6 +69,9 @@ class ImageStateHolder(private val context: Context, private val scope: Coroutin
     val openCheck = MutableStateFlow<ImageEngine?>(null)
 
     private var job: Job? = null
+
+    /** One answer is compared at a time, to keep the phone responsive. */
+    private val comparison = Mutex()
 
     fun toggle(engine: ImageEngine) {
         _services.update { if (engine in it) it - engine else it + engine }
@@ -106,7 +114,7 @@ class ImageStateHolder(private val context: Context, private val scope: Coroutin
         job?.cancel()
         openCheck.value = null
         _state.update { s ->
-            s.copy(id = s.id + 1, services = s.services.mapValues { (_, status) -> if (status is ServiceStatus.Done || status is ServiceStatus.Failed) status else ServiceStatus.Failed("stopped") })
+            s.copy(id = s.id + 1, comparing = 0, services = s.services.mapValues { (_, status) -> if (status is ServiceStatus.Done || status is ServiceStatus.Failed) status else ServiceStatus.Failed("stopped") })
         }
     }
 
@@ -151,7 +159,34 @@ class ImageStateHolder(private val context: Context, private val scope: Coroutin
         _state.update {
             if (it.id != id) return@update it
             val findings = it.findings + (engine to answer)
-            it.copy(services = it.services + (engine to ServiceStatus.Done(answer.matches.size)), findings = findings, matches = mergeMatches(findings.values))
+            it.copy(
+                services = it.services + (engine to ServiceStatus.Done(answer.matches.size)), findings = findings,
+                matches = mergeMatches(findings.values), comparing = it.comparing + 1,
+            )
+        }
+        val picture = _state.value.takeIf { it.id == id }?.picture ?: return
+        scope.launch(Dispatchers.IO) { compare(id, engine, picture, answer) }
+    }
+
+    /** Looks at the pictures a service returned and marks the ones that are copies. */
+    private suspend fun compare(id: Int, engine: ImageEngine, picture: Picture, answer: ImageFindings) {
+        val marked = try {
+            comparison.withLock {
+                if (_state.value.id != id) return
+                val photo = grayPicture(picture.jpeg) ?: return
+                ImageSearcher(settings()).use { CopyFinder(it, ::grayPicture).mark(photo, answer.matches) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLog.w("comparing pictures from ${engine.name} failed: $e")
+            answer.matches
+        }
+        AppLog.i("image search ${engine.name}: ${marked.count { it.exact }} copies")
+        _state.update {
+            if (it.id != id) return@update it
+            val findings = it.findings + (engine to ImageFindings(marked, answer.labels))
+            it.copy(findings = findings, matches = mergeMatches(findings.values), comparing = it.comparing - 1)
         }
     }
 

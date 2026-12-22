@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,8 +55,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        appState.loadCategories()
-        setContent { FootprintTheme { App(appState) } }
+        setContent {
+            FootprintTheme {
+                val accepted by appState.termsAccepted.collectAsState()
+                if (accepted) App(appState) else TermsScreen(onAgree = appState::acceptTerms, onDecline = ::finish)
+            }
+        }
     }
 }
 
@@ -77,6 +82,7 @@ private fun App(state: AppState) {
 
     val context = LocalContext.current
     var crashed by remember { mutableStateOf(AppLog.crashedLastTime) }
+    LaunchedEffect(Unit) { state.loadCategories() }
     LaunchedEffect(tab) { AppLog.i("screen ${tab.name}") }
     if (crashed) {
         fun dismiss() {

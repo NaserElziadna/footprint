@@ -83,6 +83,8 @@ fun ImageScreen(state: AppState) {
     val chosen by images.services.collectAsState()
     var link by rememberSaveable { mutableStateOf("") }
     var only by rememberSaveable(search.id) { mutableStateOf<ImageEngine?>(null) }
+    var copiesOnly by rememberSaveable(search.id) { mutableStateOf(false) }
+    var site by rememberSaveable(search.id) { mutableStateOf<String?>(null) }
     var opened by remember { mutableStateOf<MergedMatch?>(null) }
     val pick = rememberLauncherForActivityResult(PickVisualMedia()) { if (it != null) images.load(it) }
     val context = LocalContext.current
@@ -92,13 +94,18 @@ fun ImageScreen(state: AppState) {
     val picture = search.picture
     val started = search.services.isNotEmpty()
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val shown = remember(search.matches, only) { search.matches.filter { only == null || only in it.engines } }
+    val copies = remember(search.matches) { search.matches.filter { it.exact } }
+    val sites = remember(copies) { copies.groupingBy { it.best.site }.eachCount().toList().sortedByDescending { it.second } }
+    val shown = remember(search.matches, only, copiesOnly, site) {
+        if (copiesOnly) copies.filter { site == null || it.best.site == site } else search.matches.filter { only == null || only in it.engines }
+    }
 
     LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item(key = "input") {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (picture == null) {
                     Text("Find a picture", style = MaterialTheme.typography.titleLarge)
+                    Text("See which sites show a photo of yours, or where any picture comes from.", style = MaterialTheme.typography.bodyMedium, color = muted)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = ::choose, Modifier.weight(1f).height(48.dp), enabled = !search.loading) { Text("Choose photo") }
                         FilledTonalButton(
@@ -159,9 +166,24 @@ fun ImageScreen(state: AppState) {
 
         if (search.matches.isNotEmpty()) item(key = "filters") {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(only == null, onClick = { only = null }, label = { Text("All ${search.matches.size}") })
+                FilterChip(only == null && !copiesOnly, onClick = { only = null; copiesOnly = false }, label = { Text("All ${search.matches.size}") })
+                if (copies.isNotEmpty()) FilterChip(copiesOnly, onClick = { copiesOnly = true; only = null; site = null }, label = { Text("Copies ${copies.size}") })
                 search.findings.filterValues { it.matches.isNotEmpty() }.keys.sorted().forEach { engine ->
-                    FilterChip(only == engine, onClick = { only = engine }, label = { Text("${engine.title} ${search.matches.count { engine in it.engines }}") })
+                    FilterChip(only == engine, onClick = { only = engine; copiesOnly = false }, label = { Text("${engine.title} ${search.matches.count { engine in it.engines }}") })
+                }
+            }
+        }
+        if (copiesOnly) item(key = "sites") {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
+                Text("This picture is on ${sites.size} ${if (sites.size == 1) "site" else "sites"}", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Also counts resized, cropped and lightly edited copies. If someone uses your picture without permission, open the page and report it there.",
+                    style = MaterialTheme.typography.bodySmall, color = muted,
+                )
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    sites.forEach { (name, count) ->
+                        FilterChip(site == name, onClick = { site = if (site == name) null else name }, label = { Text(if (count > 1) "$name $count" else name) })
+                    }
                 }
             }
         }
@@ -202,6 +224,7 @@ private fun Progress(search: ImageSearchState, onCheck: (ImageEngine) -> Unit) {
         if (search.labels.isNotEmpty()) Text("Looks like: ${search.labels.take(4).joinToString(", ")}", style = MaterialTheme.typography.bodyMedium)
         val searching = search.services.filterValues { it == ServiceStatus.Searching }.keys
         if (searching.isNotEmpty()) Text("Asking ${searching.joinToString(", ") { it.title }}…", style = MaterialTheme.typography.bodySmall, color = muted)
+        else if (search.comparing > 0) Text("Looking for exact copies…", style = MaterialTheme.typography.bodySmall, color = muted)
         val none = search.services.filterValues { it == ServiceStatus.Done(0) }.keys
         if (none.isNotEmpty()) Text("Nothing on ${none.joinToString(", ") { it.title }}", style = MaterialTheme.typography.bodySmall, color = muted)
         search.services.forEach { (engine, status) ->

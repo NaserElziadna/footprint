@@ -138,6 +138,16 @@ class AppState(private val context: Context) {
 
     val defaultEngines = registry.engines.filter { it.info.defaultEnabled }.map { it.info.id }.toSet()
 
+    private val terms = context.getSharedPreferences("terms", Context.MODE_PRIVATE)
+    private val _termsAccepted = MutableStateFlow(terms.getInt("accepted", 0) >= TERMS_VERSION)
+    val termsAccepted: StateFlow<Boolean> = _termsAccepted.asStateFlow()
+
+    fun acceptTerms() {
+        terms.edit().putInt("accepted", TERMS_VERSION).apply()
+        _termsAccepted.value = true
+        AppLog.i("terms $TERMS_VERSION accepted")
+    }
+
     /** Remembers the choices of the last search. */
     private val preferences = context.getSharedPreferences("search", Context.MODE_PRIVATE)
     val selection = MutableStateFlow(
