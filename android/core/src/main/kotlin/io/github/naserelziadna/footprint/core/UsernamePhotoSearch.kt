@@ -82,20 +82,17 @@ class UsernamePhotoSearcher(settings: Settings) : AutoCloseable {
         }
     }
 
-    private suspend fun searchGoogleImages(username: String): Pair<List<UsernamePhoto>, List<String>> {
-        return try {
-            val html = sendRequest("https://www.google.com/search?q=$username&tbm=isch", username)
-            PhotoSearchParsers.googleImages(html, username)
-        } catch (e: Exception) {
-            Pair(emptyList(), emptyList())
-        }
+    private suspend fun searchGoogleImages(username: String): Pair<List<UsernamePhoto>, List<String>> = try {
+        val html = sendRequest("https://www.google.com/search?q=$username&tbm=isch", username)
+        PhotoSearchParsers.googleImages(html, username)
+    } catch (e: Exception) {
+        Pair(emptyList(), emptyList())
     }
 
     private suspend fun searchSocialMedia(username: String): Pair<List<UsernamePhoto>, List<String>> {
         val photos = mutableListOf<UsernamePhoto>()
         val profiles = mutableListOf<String>()
 
-        // Check major platforms
         val platforms = listOf(
             "instagram.com/$username" to "Instagram",
             "twitter.com/$username" to "Twitter/X",
@@ -122,20 +119,14 @@ class UsernamePhotoSearcher(settings: Settings) : AutoCloseable {
         return Pair(photos, profiles)
     }
 
-    private suspend fun searchWebArchive(username: String): Pair<List<UsernamePhoto>, List<String>> {
-        return try {
-            val html = sendRequest("https://web.archive.org/web/*/$username/", username)
-            PhotoSearchParsers.webArchive(html, username)
-        } catch (e: Exception) {
-            Pair(emptyList(), emptyList())
-        }
+    private suspend fun searchWebArchive(username: String): Pair<List<UsernamePhoto>, List<String>> = try {
+        val html = sendRequest("https://web.archive.org/web/*/$username/", username)
+        PhotoSearchParsers.webArchive(html, username)
+    } catch (e: Exception) {
+        Pair(emptyList(), emptyList())
     }
 
-    private suspend fun searchMetadata(username: String): Pair<List<UsernamePhoto>, List<String>> {
-        // Search for photos with username in metadata
-        // This would require specialized metadata search APIs
-        return Pair(emptyList(), emptyList())
-    }
+    private suspend fun searchMetadata(username: String): Pair<List<UsernamePhoto>, List<String>> = Pair(emptyList(), emptyList())
 
     private suspend fun sendRequest(url: String, username: String): String = runInterruptible(Dispatchers.IO) {
         client.newCall(

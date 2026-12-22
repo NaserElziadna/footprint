@@ -54,34 +54,25 @@ class FaceRecognizer(settings: Settings) : AutoCloseable {
         FaceSearchEngine.BetaFace -> searchBetaFace(jpeg)
     }
 
-    private suspend fun searchPimEyes(jpeg: ByteArray): FaceFindings {
-        return try {
-            // PimEyes web interface - would need API key for production
-            val html = send(FaceSearchEngine.PimEyes, "https://pimeyes.com/", jpeg)
-            FaceParsers.pimEyes(html)
-        } catch (e: Exception) {
-            FaceFindings(emptyList(), "${FaceSearchEngine.PimEyes.title}: ${e.message}")
-        }
+    private suspend fun searchPimEyes(jpeg: ByteArray): FaceFindings = try {
+        val html = send(FaceSearchEngine.PimEyes, "https://pimeyes.com/", jpeg)
+        FaceParsers.pimEyes(html)
+    } catch (e: Exception) {
+        FaceFindings(emptyList(), "${FaceSearchEngine.PimEyes.title}: ${e.message}")
     }
 
-    private suspend fun searchFaceCheck(jpeg: ByteArray): FaceFindings {
-        return try {
-            // FaceCheck.id search
-            val html = send(FaceSearchEngine.FaceCheck, "https://facecheck.id/api/search", jpeg)
-            FaceParsers.faceCheck(html)
-        } catch (e: Exception) {
-            FaceFindings(emptyList(), "${FaceSearchEngine.FaceCheck.title}: ${e.message}")
-        }
+    private suspend fun searchFaceCheck(jpeg: ByteArray): FaceFindings = try {
+        val html = send(FaceSearchEngine.FaceCheck, "https://facecheck.id/api/search", jpeg)
+        FaceParsers.faceCheck(html)
+    } catch (e: Exception) {
+        FaceFindings(emptyList(), "${FaceSearchEngine.FaceCheck.title}: ${e.message}")
     }
 
-    private suspend fun searchBetaFace(jpeg: ByteArray): FaceFindings {
-        return try {
-            // BetaFace API
-            val html = send(FaceSearchEngine.BetaFace, "https://www.betaface.com/api/v2/search", jpeg)
-            FaceParsers.betaFace(html)
-        } catch (e: Exception) {
-            FaceFindings(emptyList(), "${FaceSearchEngine.BetaFace.title}: ${e.message}")
-        }
+    private suspend fun searchBetaFace(jpeg: ByteArray): FaceFindings = try {
+        val html = send(FaceSearchEngine.BetaFace, "https://www.betaface.com/api/v2/search", jpeg)
+        FaceParsers.betaFace(html)
+    } catch (e: Exception) {
+        FaceFindings(emptyList(), "${FaceSearchEngine.BetaFace.title}: ${e.message}")
     }
 
     private suspend fun send(engine: FaceSearchEngine, url: String, jpeg: ByteArray): String = runInterruptible(Dispatchers.IO) {
