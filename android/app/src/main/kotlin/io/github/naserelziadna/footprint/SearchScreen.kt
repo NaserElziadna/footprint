@@ -92,12 +92,15 @@ fun SearchScreen(state: AppState, username: String, onUsername: (String) -> Unit
     var photos by rememberSaveable { mutableStateOf(false) }
     /** What the list shows instead of accounts. */
     var panel by rememberSaveable { mutableStateOf<Panel?>(null) }
+    var closed by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val sections = Sections(closed) { closed = it }
     var filterText by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var showOptions by rememberSaveable { mutableStateOf(false) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     val isName = NameSearch.isName(username)
+    val formats = remember(username) { if (isName) NameSearch.usernames(username) else emptyList() }
     /** The people found for the name in the field, if it was searched. */
     val namesakes = people.takeIf { isName && it.name == username.trim() }
     val web = webState.takeIf { isName && it.name == username.trim() }
@@ -188,9 +191,9 @@ fun SearchScreen(state: AppState, username: String, onUsername: (String) -> Unit
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (!visible) {
-                item(key = "formats") { NameFormats(username, searched = false, ::pick) }
-                if (namesakes != null) peopleResults(namesakes)
-                if (web != null) webResults(web)
+                nameFormats(sections, formats, searched = false, ::pick)
+                if (namesakes != null) peopleResults(sections, namesakes)
+                if (web != null) webResults(sections, web) { state.ai.value = AiQuestion(it, web.name) }
                 return@LazyColumn
             }
             if (search.hasResults || search.running) item(key = "summary") { Summary(search, withPicture.size) }
@@ -216,11 +219,11 @@ fun SearchScreen(state: AppState, username: String, onUsername: (String) -> Unit
                     }
                 }
                 if (panel == Panel.Web && web != null) {
-                    webResults(web)
+                    webResults(sections, web) { state.ai.value = AiQuestion(it, web.name) }
                     return@LazyColumn
                 }
                 if (panel == Panel.People && namesakes != null) {
-                    peopleResults(namesakes)
+                    peopleResults(sections, namesakes)
                     return@LazyColumn
                 }
                 if (search.count(filter) > 10 || filterText.isNotEmpty()) item(key = "filter") {
@@ -242,15 +245,17 @@ fun SearchScreen(state: AppState, username: String, onUsername: (String) -> Unit
                 if (photos) items(rows.chunked(3), key = { "photos:" + it[0].key }) { PhotoRow(it) { row -> opened = row.key } }
                 else {
                     val (known, others) = rows.partition { it.knownRank != null }
-                    if (known.isNotEmpty()) item(key = "known") { SectionTitle("Social networks", known.size) }
-                    items(known, key = { "site:" + it.key }) { SiteCard(it) { opened = it.key } }
-                    if (others.isNotEmpty()) item(key = "others") { SectionTitle("Other sites", others.size) }
-                    items(others, key = { "site:" + it.key }) { SiteCard(it) { opened = it.key } }
+                    if (known.isNotEmpty()) section(sections, "known", "Social networks", known.size) {
+                        items(known, key = { "site:" + it.key }) { SiteCard(it) { opened = it.key } }
+                    }
+                    if (others.isNotEmpty()) section(sections, "others", "Other sites", others.size) {
+                        items(others, key = { "site:" + it.key }) { SiteCard(it) { opened = it.key } }
+                    }
                 }
             }
             if (!search.running) {
                 if (!search.hasResults) item(key = "welcome") { Welcome(state, ::pick) }
-                item(key = "variations") { if (isName) NameFormats(username, searched = true, ::pick) else VariationChips(username, ::pick) }
+                if (isName) nameFormats(sections, formats, searched = true, ::pick) else item(key = "variations") { VariationChips(username, ::pick) }
             }
         }
     }

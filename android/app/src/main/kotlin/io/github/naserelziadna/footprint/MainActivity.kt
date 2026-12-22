@@ -104,6 +104,7 @@ private fun App(state: AppState) {
     }
 
     BrowserSearches(state)
+    AiScreen(state)
     BackHandler(enabled = tab != Tab.Search) { tab = Tab.Search }
     Scaffold(
         bottomBar = {

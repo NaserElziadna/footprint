@@ -22,10 +22,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -40,10 +43,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,10 +79,33 @@ private fun Tile(picture: String?, name: String, shape: Shape, letter: Float) = 
     if (picture != null) AsyncImage(picture, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
 }
 
-@Composable
-fun SectionTitle(title: String, count: Int) = Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-    Text("$count", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+/** Which sections of the results are folded away. */
+class Sections(private val closed: List<String>, private val change: (List<String>) -> Unit) {
+    fun isOpen(key: String) = key !in closed
+    fun toggle(key: String) = change(if (key in closed) closed - key else closed + key)
+}
+
+/** A heading that folds and unfolds the [content] below it. */
+fun LazyListScope.section(sections: Sections, key: String, title: String, count: Int?, note: String? = null, content: LazyListScope.() -> Unit) {
+    val open = sections.isOpen(key)
+    item(key = "section:$key") {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .clickable(onClickLabel = if (open) "Collapse" else "Expand", role = Role.Button) { sections.toggle(key) }
+                .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
+                .padding(vertical = 10.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    if (count != null) Text("$count", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, Modifier.rotate(if (open) 180f else 0f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (open && note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    if (open) content()
 }
 
 @Composable
@@ -224,54 +254,53 @@ fun Welcome(state: AppState, onPick: (String) -> Unit) {
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun NameFormats(name: String, searched: Boolean, onPick: (String) -> Unit) {
-    val usernames = remember(name) { NameSearch.usernames(name) }
-    Column {
-        Text(
-            if (usernames.isEmpty()) "No usernames for this name" else "${usernames.size} username formats",
-            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-        )
-        Text(
-            when {
-                usernames.isEmpty() -> "This name could not be written in Latin letters, which most sites need. Search looks for people with this name. Type it in Latin letters to check usernames too."
-                searched -> "All checked on the big networks. Tap one to check it on every site."
-                else -> "Search checks all of them on the big networks. Tap one to check only that one, on every site."
-            },
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+fun LazyListScope.nameFormats(sections: Sections, usernames: List<String>, searched: Boolean, onPick: (String) -> Unit) = section(
+    sections, "formats", if (usernames.isEmpty()) "No usernames for this name" else "Username formats", usernames.size.takeIf { it > 0 },
+    when {
+        usernames.isEmpty() -> "This name could not be written in Latin letters, which most sites need. Search looks for people with this name. Type it in Latin letters to check usernames too."
+        searched -> "All checked on the big networks. Tap one to check it on every site."
+        else -> "Search checks all of them on the big networks. Tap one to check only that one, on every site."
+    },
+) {
+    if (usernames.isNotEmpty()) item(key = "format chips") {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { usernames.forEach { SuggestionChip(onClick = { onPick(it) }, label = { Text(it) }) } }
     }
 }
 
-fun LazyListScope.peopleResults(people: PeopleState) {
+private fun noAnswer(failed: List<String>) = if (failed.isEmpty()) "" else " No answer from ${failed.joinToString(", ")}."
+
+fun LazyListScope.peopleResults(sections: Sections, people: PeopleState) {
     if (people.running) item(key = "asking") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-    else item(key = "people") {
-        Column {
-            SectionTitle("People with this name", people.found.size)
-            Text(
-                "From Bluesky, Mastodon and GitHub. Many people share a name." +
-                    if (people.failed.isEmpty()) "" else " No answer from ${people.failed.joinToString(", ")}.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-    items(people.found) { PersonCard(it) }
+    else section(
+        sections, "people", "People with this name", people.found.size,
+        "From Bluesky, Mastodon and GitHub. Many people share a name." + noAnswer(people.failed),
+    ) { items(people.found) { PersonCard(it) } }
 }
 
-fun LazyListScope.webResults(web: WebState) {
-    if (web.running) item(key = "web asking") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-    else item(key = "web") {
-        Column {
-            SectionTitle("On the web and in the news", web.pages.size)
-            Text(
-                (if (web.pages.isEmpty()) "No page with this name was found." else "Pages that show this name. They can be about different people.") +
-                    if (web.failed.isEmpty()) "" else " No answer from ${web.failed.joinToString(", ")}.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+fun LazyListScope.webResults(sections: Sections, web: WebState, onAsk: (AiService) -> Unit) {
+    aiAnswers(sections, onAsk)
+    if (web.running) {
+        item(key = "web asking") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        return
+    }
+    val (news, pages) = web.pages.partition { page -> page.sources.all { it.endsWith("News") } }
+    val note = "Pages that show this name. They can be about different people."
+    section(
+        sections, "pages", "Web pages", pages.size, (if (pages.isEmpty()) "No page with this name was found." else note) + noAnswer(web.failed),
+    ) { items(pages) { WebCard(it) } }
+    if (news.isNotEmpty()) section(sections, "news", "News", news.size) { items(news) { WebCard(it) } }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.aiAnswers(sections: Sections, onAsk: (AiService) -> Unit) = section(
+    sections, "ai", "Ask an AI", null,
+    "AI answers can be wrong or mix up people with the same name, so check the sources they show.",
+) {
+    item(key = "ai services") {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AiService.entries.forEach { SuggestionChip(onClick = { onAsk(it) }, label = { Text(it.title) }) }
         }
     }
-    items(web.pages) { WebCard(it) }
 }
 
 @Composable

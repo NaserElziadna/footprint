@@ -121,7 +121,7 @@ pictures it finds. Type a full name instead of a username to check every usual u
 networks at once, and to search Bluesky, Mastodon and GitHub for people with that name.
 Names can be in any language: `Romanizer.kt` writes Arabic, Hebrew and Cyrillic names in their usual Latin spellings, and
 Android's own transliterator (Android 10+) covers the rest. A name search also asks DuckDuckGo, Bing, Wikipedia, Google News and Bing News
-for pages that mention the name (`WebSearch.kt`).
+for pages that mention the name (`WebSearch.kt`), and can show the AI modes of Google, Bing, Brave and DuckDuckGo inside the app.
 
 Tap an engine to browse all of its site rules, and set how many sites a search checks per engine, up to all of them.
 

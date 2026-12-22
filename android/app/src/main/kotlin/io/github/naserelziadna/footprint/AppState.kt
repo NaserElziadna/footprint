@@ -394,6 +394,9 @@ class AppState(private val context: Context) {
     val web: StateFlow<WebState> = _web.asStateFlow()
     private var webJob: Job? = null
 
+    /** The question whose AI answer is on the screen. */
+    val ai = MutableStateFlow<AiQuestion?>(null)
+
     private fun searchName(name: String) {
         peopleJob?.cancel()
         _people.value = PeopleState(name.trim(), running = true)

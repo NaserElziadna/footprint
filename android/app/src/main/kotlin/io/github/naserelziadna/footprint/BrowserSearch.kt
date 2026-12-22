@@ -177,7 +177,7 @@ private suspend fun WebView.evaluate(script: String): String? = suspendCancellab
 }
 
 /** Sends browser views through the proxy from the settings. Returns why that is not possible: never silently a direct connection. */
-private suspend fun useProxy(state: AppState): String? {
+internal suspend fun useProxy(state: AppState): String? {
     val proxy = parseProxy(state.settings.value.proxy)
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
         return if (proxy == null) null else "cannot use the proxy from the settings: update Android System WebView"
@@ -201,7 +201,7 @@ private suspend fun useProxy(state: AppState): String? {
 }
 
 @SuppressLint("SetJavaScriptEnabled") // the services do not work without it, and no app code is exposed to them
-private fun createWebView(context: android.content.Context, onProblem: (String) -> Unit) = WebView(context).apply {
+internal fun createWebView(context: android.content.Context, onProblem: (String) -> Unit) = WebView(context).apply {
     settings.javaScriptEnabled = true
     settings.domStorageEnabled = true
     settings.allowFileAccess = false
@@ -210,16 +210,16 @@ private fun createWebView(context: android.content.Context, onProblem: (String) 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
             request.url.scheme !in setOf("http", "https") // e.g. links that would open another app
 
-        override fun onPageFinished(view: WebView, url: String) = AppLog.i("image page ${place(Uri.parse(url))}")
+        override fun onPageFinished(view: WebView, url: String) = AppLog.i("web page ${place(Uri.parse(url))}")
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (!request.isForMainFrame) return
-            AppLog.w("image page ${place(request.url)}: ${error.errorCode} ${error.description}")
+            AppLog.w("web page ${place(request.url)}: ${error.errorCode} ${error.description}")
             onProblem("could not be reached")
         }
 
         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-            if (request.isForMainFrame) AppLog.w("image page ${place(request.url)}: HTTP ${response.statusCode}")
+            if (request.isForMainFrame) AppLog.w("web page ${place(request.url)}: HTTP ${response.statusCode}")
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
